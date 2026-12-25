@@ -76,6 +76,8 @@
 
 原版环境变量（`BIND_HOST`、`PORT`、`HG_OPEN_BROWSER`、`HONGGUO_DATA_DIR`、`HONGGUO_DOWNLOAD_DIR`、`HONGGUO_CACHE_MAX_FILES`、`ADMIN_TOKEN` 等）继续有效。
 
+限流说明：旧数据接口按登录账号限流，默认 `RATE_PER_MIN=120` 次/分钟（仅元数据/操作类接口：搜索、榜单、分集、播放地址等）。1.7.1 起封面代理 `/img`、播放 `/stream`、预热 `/prewarm`、诊断上报 `/client-event`、`/metrics/batch`、下载/转码状态轮询不再计入该限额，避免正常刷列表、播放时误报「超过限流 120/分钟」。如确实需要更高上限，在 compose 中设置 `RATE_PER_MIN`（例如 `300` 或 `600`）并重建容器；被限流时响应带 `Retry-After: 60`。
+
 ## Emby 侧设置
 
 1. 在 compose 中把宿主机目录挂到 `/app/library`（例如 `/vol1/1000/固态/docker/hongguo/library:/app/library`），并确保 Emby 的容器/媒体库能读到同一个宿主机目录。

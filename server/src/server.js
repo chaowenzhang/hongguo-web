@@ -41,6 +41,20 @@ const CLIENT_EVENTS = [];
 const CLIENT_EVENTS_MAX = 40;
 const RECENT_MAX = 20;
 
+/**
+ * 不计入「RATE_PER_MIN/分钟」账号限流的高频/媒体类路径：
+ *  - /img      列表每张封面都会请求一次（30 张卡 = 30 次），不能算额度
+ *  - /stream   视频起播、拖动进度、切集 Range 请求
+ *  - /prewarm  自动连播/前端后台预热
+ *  - /client-event、/metrics/batch 播放诊断/进度上报（失败静默的后台请求）
+ *  - /download/task   下载进度轮询（GET 状态查询频率高；任务本身另有并发限制）
+ *  - /transcode/status 转码状态轮询
+ */
+const RATE_LIMIT_EXEMPT = new Set([
+  '/img', '/stream', '/prewarm', '/client-event', '/metrics/batch',
+  '/download/task', '/transcode/status',
+]);
+
 /** 旧的数据/动作接口路径：未登录时这些要返回 401 JSON，而不是 302 到登录页。 */
 const DATA_PATHS = new Set([
   '/api-key', '/search', '/search/page', '/rank', '/latest', '/filters', '/browse',
@@ -334,10 +348,13 @@ class Server {
         return;
       }
 
-      // 旧数据接口限流（按账号，保持与原 api_key 限流同量级）
-      if (!pathname.startsWith('/admin') && pathname !== '/stats' && pathname !== '/api-key') {
+      // 旧数据接口限流（按账号）：封面代理、播放流、客户端事件上报、下载任务轮询等
+      // 高频/媒体类请求不计入 120/分钟 的元数据接口限额，否则正常刷列表、播放就会误报 429。
+      if (!pathname.startsWith('/admin') && pathname !== '/stats'
+          && !RATE_LIMIT_EXEMPT.has(pathname)) {
         if (!this.rateLimit('u:' + user.id)) {
-          Res.fail(req, res, 429, '超过限流 ' + this.ratePerMin + '/分钟');
+          res.setHeader('Retry-After', '60');
+          Res.fail(req, res, 429, '超过限流 ' + this.ratePerMin + '/分钟（可在 compose 环境变量设置 RATE_PER_MIN 提高上限）');
           return;
         }
       }
