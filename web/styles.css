@@ -1762,6 +1762,8 @@ body.native .info-pop{z-index:60;}
   /* 内容与状态条给悬浮导航让位 */
   .view { padding-bottom: calc(96px + var(--safe-b)); }
   .statusbar { bottom: calc(76px + var(--safe-b)); }
+}
+
 /* ============================================================
    手机端（窄屏 / 矮视口）适配
    ------------------------------------------------------------
@@ -1958,4 +1960,66 @@ body.native .info-pop{z-index:60;}
   .emby-modal-foot { gap: 8px; }
   .emby-modal-foot .emby-all { flex: 1 0 100%; min-height: 36px; margin-right: 0; }
   .emby-modal-foot .btn { min-height: 44px; flex: 1 1 0; }
+}
+
+/* ============================================================
+   批量加入 Emby：卡片选择态 + 底部操作条
+   ============================================================ */
+.icon-btn.on { color: var(--brand); border-color: var(--brand); }
+.card .added-badge {
+  position: absolute; top: 7px; right: 7px; z-index: 2; pointer-events: none;
+  padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 600;
+  background: rgba(16, 185, 129, .92); color: #fff; letter-spacing: .5px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
+}
+.card .batch-check {
+  display: none; position: absolute; top: 7px; left: 7px; z-index: 3;
+  width: 24px; height: 24px; border-radius: 8px; box-sizing: border-box;
+  align-items: center; justify-content: center;
+  border: 2px solid rgba(255, 255, 255, .9); background: rgba(0, 0, 0, .42);
+  color: #fff; font-size: 15px; font-weight: 700; line-height: 1;
+  backdrop-filter: blur(4px); pointer-events: none;
+}
+body.batch-mode .card .batch-check { display: flex; }
+body.batch-mode .card .badge { display: none; }
+body.batch-mode .card.is-tracked .batch-check { background: rgba(16, 185, 129, .9); border-color: rgba(16, 185, 129, .9); }
+body.batch-mode .card.is-tracked .batch-check::after { content: '✓'; font-size: 14px; }
+body.batch-mode .card.selected .batch-check { background: var(--brand); border-color: var(--brand); }
+body.batch-mode .card.selected .batch-check::after { content: '✓'; font-size: 15px; }
+body.batch-mode .card.selected .poster { outline: 3px solid var(--brand); outline-offset: -3px; }
+body.batch-mode .card.is-tracked { opacity: .6; cursor: default; }
+body.batch-mode .card.is-tracked:hover { transform: none; }
+body.batch-mode .card.selected:hover { transform: none; }
+
+.batch-bar {
+  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 55;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+  max-width: calc(100vw - 24px); padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: 14px;
+  background: color-mix(in srgb, var(--bg-elev) 94%, transparent);
+  backdrop-filter: blur(14px); box-shadow: 0 12px 34px rgba(0, 0, 0, .45);
+}
+.batch-bar[hidden] { display: none; }
+.batch-bar .batch-info { font-size: 13.5px; font-weight: 600; margin-right: 4px; white-space: nowrap; }
+.batch-bar .batch-btn {
+  padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg-elev2); color: var(--fg); font: inherit; font-size: 13.5px;
+  cursor: pointer; white-space: nowrap; transition: .15s;
+}
+.batch-bar .batch-btn:hover:not(:disabled) { border-color: var(--brand); color: var(--brand); }
+.batch-bar .batch-btn:disabled { opacity: .5; cursor: not-allowed; }
+.batch-bar .batch-btn.primary {
+  background: linear-gradient(135deg, var(--brand), var(--brand-2));
+  border-color: transparent; color: #fff; font-weight: 600;
+}
+.batch-bar .batch-btn.primary:hover:not(:disabled) { filter: brightness(1.08); color: #fff; }
+@media (max-width: 640px), (max-height: 480px) {
+  .batch-bar {
+    left: 10px; right: 10px; bottom: calc(70px + var(--safe-b));
+    transform: none; max-width: none; padding: 10px 12px; gap: 8px;
+  }
+  .batch-bar .batch-info { flex: 1 0 100%; margin-right: 0; }
+  .batch-bar .batch-btn { flex: 1 1 auto; min-height: 42px; padding: 8px 10px; font-size: 13px; }
+  .batch-bar .batch-btn.primary { flex: 1 1 100%; }
+  body.batch-mode #toast { bottom: calc(190px + var(--safe-b)); }
 }

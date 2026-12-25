@@ -48,6 +48,7 @@
     </button>
     <button id="themeBtn" class="icon-btn" title="切换主题">◐</button>
     <button id="keyBtn" class="icon-btn" title="链路密钥">🔑</button>
+    <button id="batchBtn" class="icon-btn" title="批量加入 Emby" hidden>☑</button>
     <button id="embyAdminBtn" class="icon-btn" title="Emby 入库管理" hidden>📺</button>
     <button id="usersAdminBtn" class="icon-btn" title="账号管理" hidden>👥</button>
     <button id="logoutBtn" class="icon-btn" title="退出登录">⏻</button>
@@ -298,23 +299,13 @@
 </div>
 
 <div id="toast" class="toast" hidden></div>
-<!-- 加入 Emby：多季勾选弹层（默认全选；仅管理员可见，单季未入库时走快捷确认） -->
-<div id="embyModal" class="modal emby-pick" hidden>
-  <div class="modal-card narrow">
-    <div class="modal-head">
-      <div>
-        <h3>加入 Emby</h3>
-        <p class="muted" id="embyModalSub">选择要加入的季（默认全部勾选）</p>
-      </div>
-      <button id="embyClose" class="icon-btn" title="关闭">✕</button>
-    </div>
-    <div class="emby-season-list" id="embySeasonList"></div>
-    <div class="emby-modal-foot">
-      <label class="emby-all"><input type="checkbox" id="embySelectAll" checked> 全选</label>
-      <button id="embyCancel" class="btn" type="button">取消</button>
-      <button id="embyConfirm" class="btn primary" type="button">加入 Emby</button>
-    </div>
-  </div>
+<!-- 批量入库操作条（仅管理员、批量选择模式时显示） -->
+<div id="batchBar" class="batch-bar" hidden>
+  <span class="batch-info" id="batchCount">已选 0 部</span>
+  <button type="button" class="batch-btn" id="batchPickAll">全选未入库</button>
+  <button type="button" class="batch-btn" id="batchPickNone">清空</button>
+  <button type="button" class="batch-btn" id="batchCancel">退出批量</button>
+  <button type="button" class="batch-btn primary" id="batchSubmit">加入 Emby</button>
 </div>
 
 <script src="native-player.js"></script>

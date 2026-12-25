@@ -580,29 +580,33 @@ class Server {
     }
     if (pathname === '/api/emby/add' && method === 'POST') {
       const p = await readJson(req);
-      let ids = Array.isArray(p.season_ids) && p.season_ids.length > 0 ? p.season_ids : [p.series_id];
-      ids = [...new Set(ids.map((x) => String(x === undefined || x === null ? '' : x).trim()).filter((x) => x !== ''))];
-      if (ids.length === 0) { Res.fail(req, res, 400, '缺少 series_id'); return; }
-      for (const id of ids) {
-        if (!/^\d{1,30}$/.test(id)) { Res.fail(req, res, 400, 'series_id / season_ids 必须是数字'); return; }
-      }
-      const results = [];
-      for (const id of ids) {
-        if (this.emby.state.tracked[id]) {
-          const r = this.emby.enqueueSync(id, ctx);
-          results.push(Object.assign({ series_id: id, action: 'sync' }, r));
-        } else {
-          const r = this.emby.enqueueAdd(id, ctx);
-          results.push(Object.assign({ series_id: id, action: 'add' }, r));
-        }
-      }
-      const tasks = results.map((r) => r.task).filter(Boolean);
-      Log.info(`管理员 ${ctx.createdBy} 提交 Emby 入库：${ids.length} 季（${ids.join(',')}）`);
-      Res.json(req, res, 200, { ok: true, series_ids: ids, results, task: tasks[0] || null, tasks });
+      // 新逻辑：只入队「整剧入库」任务（默认加入同剧所有季），季解析/逐季写入都在后台异步执行。
+      // 兼容旧调用：season_ids 视作 series_ids 的别名；实际都会展开为同剧所有未入库季。
+      const rawList = Array.isArray(p.series_ids) ? p.series_ids
+        : (Array.isArray(p.season_ids) && p.season_ids.length > 0 ? p.season_ids : [p.series_id]);
+      const ids = [...new Set(rawList.map((x) => String(x === undefined || x === null ? '' : x).trim()).filter((x) => x !== ''))];
+      if (ids.length === 0) { Res.fail(req, res, 400, '缺少 series_id / series_ids'); return; }
+      const r = this.emby.enqueueAddShow(ids, { baseUrl: ctx.baseUrl, createdBy: ctx.createdBy, title: p.title || '' });
+      if (r && r.task) Log.info(`管理员 ${ctx.createdBy} 提交整剧入库任务 ${r.task.id}：${ids.length} 部（选 ${ids.join(',')}）`);
+      Res.json(req, res, 200, Object.assign({ ok: true }, r));
       return;
     }
     if (pathname === '/api/emby/sync' && method === 'POST') {
       const p = await readJson(req);
+      if (Array.isArray(p.series_ids) && p.series_ids.length > 0) {
+        const ids = [...new Set(p.series_ids.map((x) => String(x === undefined || x === null ? '' : x).trim()).filter(Boolean))];
+        const results = [];
+        for (const id of ids) {
+          try {
+            const r = this.emby.enqueueSync(id, ctx);
+            results.push(Object.assign({ series_id: id, ok: true }, r));
+          } catch (e) {
+            results.push({ series_id: id, ok: false, error: e && e.message ? e.message : String(e) });
+          }
+        }
+        Res.json(req, res, 200, { ok: true, results });
+        return;
+      }
       if (p.series_id !== undefined && p.series_id !== null && String(p.series_id) !== '') {
         const r = this.emby.enqueueSync(p.series_id, ctx);
         Res.json(req, res, 200, Object.assign({ ok: true }, r));

@@ -488,8 +488,11 @@
     // 看过就标出进度：点开会自动续播到这一集（见 resolveStart），
     // 提前告知，免得用户以为又是从头开始。
     const seen = seenBadge(item.series_id);
-    return `<article class="card" data-sid="${esc(item.series_id)}" data-vid="${esc(item.vid || '')}">
-      <div class="poster">${coverImgHtml(item.cover, item.title)}${badge}${eps}${seen}</div>
+    const sidKey = String(item.series_id || '');
+    const tracked = isAdminRole() && embyTrackedSids.has(sidKey);
+    const added = tracked ? '<span class="added-badge">已入库</span>' : '';
+    return `<article class="card${tracked ? ' is-tracked' : ''}" data-sid="${esc(item.series_id)}" data-vid="${esc(item.vid || '')}">
+      <div class="poster">${coverImgHtml(item.cover, item.title)}${badge}${eps}${seen}${added}<span class="batch-check" aria-hidden="true"></span></div>
       <h3 class="title">${esc(item.title || '未命名')}</h3>
       <div class="tags">${esc(tags || (item.abstract ? String(item.abstract).slice(0, 20) : ''))}</div>
     </article>`;
@@ -508,6 +511,7 @@
     view.querySelectorAll('.card').forEach((el) => {
       // 按下瞬间预取剧集列表:点开弹层时 /episodes 已在预取缓存里,秒开
       el.addEventListener('pointerdown', () => {
+        if (isAdminRole() && embyBatchMode) return;
         const sid = el.dataset.sid;
         if (!sid) return;
         Prefetch.json(`${API_BASE}/episodes?series_id=${encodeURIComponent(sid)}`
@@ -516,6 +520,8 @@
       el.addEventListener('click', () => {
         const title = el.querySelector('.title')?.textContent || '';
         const sid = el.dataset.sid;
+        // 批量入库模式：点卡片只切换选中，不打开播放器
+        if (isAdminRole() && embyBatchMode) { toggleBatchCard(sid); return; }
         // 统一以 series_id 打开：搜索/最新榜单的卡片虽然带 vid，
         // 但那是「某一集」的 vid，直接播会没有剧集条，故一律走剧集列表。
         // 仅当上游没给 series_id 时才退化为单集播放。
@@ -526,6 +532,7 @@
         else openPlayer({ vid: el.dataset.vid }, title);
       });
     });
+    applyBatchCardStates();
   }
 
   // ---------- 页面状态 ----------
@@ -701,6 +708,7 @@
   }
 
   async function loadTab(tab, refresh = false) {
+    if (typeof exitBatchMode === 'function') exitBatchMode();
     state.tab = tab;
     state.items = [];
     document.querySelectorAll('.tab').forEach((b) => {
@@ -1931,34 +1939,36 @@
     return t;
   }
 
-  // ---------- 账号 / 管理员「加入 Emby」按钮 ----------
+  // ---------- 账号 / 管理员 Emby 入库（异步整剧入库 + 列表批量入库） ----------
   let HG_USER = null;
   let embyState = { seriesId: '', status: 'idle', tracked: false, error: '', timer: null };
-  let embySeasonsLoading = false;
-  let embyModalData = { seriesId: '', seasons: [] };
+  let embyBatchMode = false;
+  const embyTrackedSids = new Set();
+  const embyBatchSel = new Set();
 
   function isAdminRole() { return !!(HG_USER && HG_USER.role === 'admin'); }
   function stopEmbyPoll() { if (embyState.timer) { clearTimeout(embyState.timer); embyState.timer = null; } }
+  function embyHeaders() {
+    return Object.assign({ 'Content-Type': 'application/json' }, API_KEY ? { 'x-api-key': API_KEY } : {});
+  }
   function applyEmbyBtn() {
     const b = $('pEmbyBtn'); if (!b) return;
     if (b.hidden || embyState.seriesId !== ctx.seriesId) return;
     if (embyState.status === 'queued' || embyState.status === 'running') {
-      b.disabled = true; b.textContent = '入库中…'; b.title = '后台正在生成 STRM/NFO，可到 Emby 入库管理查看队列';
+      b.disabled = true; b.textContent = '入库中…'; b.title = '后台正在加入整部剧的所有季，可在顶栏 📺 查看队列';
     } else if (embyState.tracked) {
       // 已入库的剧不再允许点「加入」；重新同步请到 Emby 管理页操作
       b.disabled = true; b.textContent = '已加入 Emby';
       b.title = '本季已加入 Emby 媒体库；如需重新同步，请到 Emby 管理页（顶栏 📺）操作';
     } else {
       b.disabled = false; b.textContent = '加入 Emby';
-      b.title = embyState.error ? ('上次入库失败：' + embyState.error + '（点击重试）') : '把整部剧加入 Emby 媒体库';
+      b.title = embyState.error ? ('上次入库失败：' + embyState.error + '（点击重试）') : '一键加入 Emby 媒体库（自动加入整部剧的所有季）';
     }
   }
   function syncEmbyBtn() {
     const b = $('pEmbyBtn'); if (!b) return;
     if (!isAdminRole() || !ctx.seriesId || !ctx.episodes.length) {
-      b.hidden = true; stopEmbyPoll();
-      const em = $('embyModal'); if (em && !em.hidden) closeEmbyModal();
-      return;
+      b.hidden = true; stopEmbyPoll(); return;
     }
     b.hidden = false;
     if (embyState.seriesId !== ctx.seriesId) {
@@ -1997,75 +2007,16 @@
       embyState.status = 'idle';
       applyEmbyBtn();
       if (wasActive && embyState.tracked) toast('《' + (ctx.title || '该剧') + '》已加入 Emby');
+      if (wasActive) refreshTrackedSet();
     }).catch((e) => {
       if (e && e.status === 401) return;
       embyState.error = e && e.message ? e.message : String(e);
     });
   }
-  function embyHeaders() {
-    return Object.assign({ 'Content-Type': 'application/json' }, API_KEY ? { 'x-api-key': API_KEY } : {});
-  }
-  function closeEmbyModal() {
-    const m = $('embyModal'); if (m) m.hidden = true;
-    embyModalData = { seriesId: '', seasons: [] };
-  }
-  function embyModalSelected() {
-    const list = $('embySeasonList'); if (!list) return [];
-    return Array.from(list.querySelectorAll('input[type=checkbox][data-sid]'))
-      .filter((c) => c.checked && !c.disabled).map((c) => c.getAttribute('data-sid'))
-      .filter((v, i, a) => v && a.indexOf(v) === i);
-  }
-  function updateEmbyModalCount() {
-    const list = $('embySeasonList'); if (!list) return;
-    const boxes = Array.from(list.querySelectorAll('input[type=checkbox][data-sid]'));
-    const enabled = boxes.filter((c) => !c.disabled);   // 已入库的季 disabled，不参与勾选
-    const n = enabled.filter((c) => c.checked).length;
-    const btn = $('embyConfirm'); const all = $('embySelectAll');
-    if (btn) {
-      btn.disabled = n === 0;
-      btn.textContent = n > 0 ? ('加入 Emby（' + n + ' 季）') : '没有可加入的季';
-    }
-    if (all) {
-      all.disabled = enabled.length === 0;
-      all.checked = enabled.length > 0 && n === enabled.length;
-      all.indeterminate = n > 0 && n < enabled.length;
-    }
-  }
-  function renderEmbyModal(j) {
-    const seasons = (j && j.seasons) || [];
-    embyModalData = { seriesId: ctx.seriesId, seasons };
-    const title = (j && j.base_title) || ctx.title || '该剧';
-    $('embyModalSub').textContent = '《' + title + '》共 ' + seasons.length + ' 季；已入库的季不可重复选择，未入库的季默认全部勾选';
-    const list = $('embySeasonList');
-    list.innerHTML = seasons.map((s) => {
-      const sid = String(s.series_id || '');
-      const tracked = !!s.tracked;
-      const tags = ['第 ' + (s.season || 1) + ' 季'];
-      if (s.episode_cnt) tags.push(s.episode_cnt + ' 集');
-      if (s.current) tags.push('正在看');
-      if (tracked) tags.push('已入库');
-      return '<label class="emby-season' + (tracked ? ' is-tracked' : '') + '">'
-        + '<input type="checkbox" data-sid="' + esc(sid) + '"' + (tracked ? ' disabled' : ' checked') + '>'
-        + '<span class="es-main"><span class="es-title">' + esc(s.title || ('第' + (s.season || 1) + '季')) + '</span>'
-        + '<span class="es-meta">' + esc(tags.join(' · ')) + '</span></span></label>';
-    }).join('');
-    updateEmbyModalCount();
-  }
   function refreshEmbyAfterSubmit(sid) {
     embyState.status = 'queued'; applyEmbyBtn();
     refreshEmbyState(sid);
     scheduleEmbyPoll(sid);
-  }
-  function quickSingleEmby(sid) {
-    if (embyState.tracked) { applyEmbyBtn(); return; }
-    embyState.status = 'queued'; applyEmbyBtn();
-    api('/api/emby/add', { method: 'POST', headers: embyHeaders(), body: JSON.stringify({ series_id: sid, season_ids: [sid] }) }).then(() => {
-      toast('已提交入库任务，后台正在生成 STRM/NFO…');
-      refreshEmbyAfterSubmit(sid);
-    }).catch((e) => {
-      embyState.status = 'idle'; embyState.error = e && e.message ? e.message : String(e);
-      applyEmbyBtn(); toast('加入 Emby 失败：' + embyState.error);
-    });
   }
   function clickEmbyBtn() {
     const sid = ctx.seriesId;
@@ -2074,68 +2025,146 @@
     if (embyState.status === 'queued' || embyState.status === 'running') {
       toast('当前剧集正在入库中，请稍候…'); return;
     }
-    if (embySeasonsLoading) return;
-    embySeasonsLoading = true;
-    const b = $('pEmbyBtn');
-    if (b) { b.disabled = true; b.textContent = '读取季…'; }
-    api('/api/emby/seasons?series_id=' + encodeURIComponent(sid)).then((j) => {
-      embySeasonsLoading = false;
-      applyEmbyBtn();
-      const seasons = (j && j.seasons) || [];
-      if (seasons.length === 0) {
-        if (embyState.tracked) { applyEmbyBtn(); return; }
-        quickSingleEmby(sid); return;
-      }
-      // 可选的只剩未入库的季；全部已入库则直接禁用按钮
-      const pending = seasons.filter((s) => !s.tracked);
-      if (pending.length === 0) {
-        embyState.tracked = true; applyEmbyBtn();
-        toast('这部剧的所有季都已加入 Emby');
+    // 不再先点「读取季」或弹二次勾选：直接入队异步任务，后台自动加入该剧所有季并跳过已入库的季
+    embyState.status = 'queued'; embyState.error = ''; applyEmbyBtn();
+    api('/api/emby/add', { method: 'POST', headers: embyHeaders(), body: JSON.stringify({ series_id: sid }) }).then((j) => {
+      if (j && j.skipped) {
+        toast(j.message || '这部剧已全部加入 Emby');
+        refreshEmbyState(sid);
         return;
       }
-      if (seasons.length === 1 && pending.length === 1) { quickSingleEmby(sid); return; }
-      renderEmbyModal(j);
-      $('embyModal').hidden = false;
-    }).catch((e) => {
-      embySeasonsLoading = false;
-      applyEmbyBtn();
-      toast('读取季信息失败：' + (e && e.message ? e.message : String(e)), 3800);
-    });
-  }
-  function submitEmbySelections() {
-    const list = embyModalSelected();
-    if (!list.length) { toast('请至少勾选一季'); return; }
-    const sid = ctx.seriesId || embyModalData.seriesId;
-    const btn = $('embyConfirm'); if (btn) { btn.disabled = true; btn.textContent = '提交中…'; }
-    api('/api/emby/add', { method: 'POST', headers: embyHeaders(), body: JSON.stringify({ series_id: sid, season_ids: list }) }).then(() => {
-      closeEmbyModal();
-      toast('已提交 ' + list.length + ' 季的入库任务，后台正在生成 STRM/NFO…');
+      toast('已提交入库任务，后台正在加入整部剧的所有季…');
       refreshEmbyAfterSubmit(sid);
     }).catch((e) => {
-      if (btn) { btn.disabled = false; }
-      updateEmbyModalCount();
-      toast('加入 Emby 失败：' + (e && e.message ? e.message : String(e)), 4200);
+      embyState.status = 'idle'; embyState.error = e && e.message ? e.message : String(e);
+      applyEmbyBtn(); toast('加入 Emby 失败：' + embyState.error);
+    });
+  }
+
+  // ---------- 首页 / 榜单 / 搜索列表：批量入库选择模式 ----------
+  function refreshTrackedSet() {
+    if (!isAdminRole()) return Promise.resolve();
+    return api('/api/emby/status').then((j) => {
+      embyTrackedSids.clear();
+      (j.tracked || []).forEach((t) => embyTrackedSids.add(String(t.series_id)));
+      for (const sid of Array.from(embyBatchSel)) {
+        if (embyTrackedSids.has(sid)) embyBatchSel.delete(sid);
+      }
+      applyBatchCardStates();
+    }).catch(() => {});
+  }
+  function applyBatchCardStates() {
+    if (!view) return;
+    view.querySelectorAll('.card[data-sid]').forEach((el) => {
+      const sid = String(el.dataset.sid || '');
+      if (!sid) return;
+      const poster = el.querySelector('.poster');
+      const tracked = isAdminRole() && embyTrackedSids.has(sid);
+      el.classList.toggle('is-tracked', tracked);
+      el.classList.toggle('selected', isAdminRole() && embyBatchSel.has(sid));
+      if (poster) {
+        let badge = poster.querySelector('.added-badge');
+        if (tracked) {
+          if (!badge) {
+            badge = document.createElement('span');
+            badge.className = 'added-badge';
+            badge.textContent = '已入库';
+            poster.appendChild(badge);
+          }
+        } else if (badge) badge.remove();
+        if (!poster.querySelector('.batch-check')) {
+          const c = document.createElement('span');
+          c.className = 'batch-check'; c.setAttribute('aria-hidden', 'true');
+          poster.appendChild(c);
+        }
+      }
+    });
+    updateBatchBar();
+  }
+  function updateBatchBar() {
+    const bar = $('batchBar'); if (!bar) return;
+    bar.hidden = !embyBatchMode;
+    if (!embyBatchMode) return;
+    const n = embyBatchSel.size;
+    const c = $('batchCount'); if (c) c.textContent = '已选 ' + n + ' 部';
+    const sub = $('batchSubmit');
+    if (sub) { sub.disabled = n === 0; sub.textContent = n > 0 ? ('加入 Emby（' + n + ' 部）') : '加入 Emby'; }
+  }
+  function toggleBatchMode(force) {
+    if (!isAdminRole()) return;
+    const next = force === undefined ? !embyBatchMode : !!force;
+    if (next === embyBatchMode) return;
+    embyBatchMode = next;
+    document.body.classList.toggle('batch-mode', embyBatchMode);
+    const tb = $('batchBtn');
+    if (tb) { tb.classList.toggle('on', embyBatchMode); tb.title = embyBatchMode ? '退出批量入库' : '批量加入 Emby'; }
+    embyBatchSel.clear();
+    applyBatchCardStates();
+    if (embyBatchMode) {
+      refreshTrackedSet();
+      if (state.tab === 'home' && state.items.length) setStatus('批量入库：点卡片勾选要加入 Emby 的剧，已入库的会自动跳过', 'ok');
+    }
+  }
+  function exitBatchMode() {
+    if (!embyBatchMode) return;
+    embyBatchMode = false;
+    document.body.classList.remove('batch-mode');
+    embyBatchSel.clear();
+    const tb = $('batchBtn'); if (tb) { tb.classList.remove('on'); tb.title = '批量加入 Emby'; }
+    updateBatchBar();
+    applyBatchCardStates();
+  }
+  function toggleBatchCard(sid) {
+    const s = String(sid || ''); if (!s) return;
+    if (embyTrackedSids.has(s)) { toast('这部剧已加入 Emby，已自动跳过'); return; }
+    if (embyBatchSel.has(s)) embyBatchSel.delete(s); else embyBatchSel.add(s);
+    applyBatchCardStates();
+  }
+  function batchSelectableCards() {
+    return Array.from(view.querySelectorAll('.card[data-sid]')).filter((el) => {
+      const sid = String(el.dataset.sid || '');
+      return sid && !embyTrackedSids.has(sid);
+    });
+  }
+  function batchSelectAll() {
+    batchSelectableCards().forEach((el) => embyBatchSel.add(String(el.dataset.sid)));
+    applyBatchCardStates();
+  }
+  function batchSelectNone() {
+    embyBatchSel.clear();
+    applyBatchCardStates();
+  }
+  function submitBatchAdd() {
+    const sids = Array.from(embyBatchSel);
+    if (!sids.length) { toast('请先勾选要入库的剧'); return; }
+    const btn = $('batchSubmit');
+    if (btn) { btn.disabled = true; btn.textContent = '提交中…'; }
+    api('/api/emby/add', { method: 'POST', headers: embyHeaders(), body: JSON.stringify({ series_ids: sids }) }).then((j) => {
+      if (j && j.skipped) {
+        toast(j.message || '所选的剧都已加入 Emby，已跳过');
+        refreshTrackedSet();
+        return;
+      }
+      const skippedN = Array.isArray(j && j.skipped_ids) ? j.skipped_ids.length : 0;
+      toast('已提交批量入库任务（' + sids.length + ' 部' + (skippedN ? ('，跳过已入库 ' + skippedN + ' 部') : '')
+        + '），后台会自动加入每部剧的全部季，可在 📺 查看进度', 4200);
+      exitBatchMode();
+      refreshTrackedSet();
+      setTimeout(refreshTrackedSet, 4000);
+      setTimeout(refreshTrackedSet, 12000);
+    }).catch((e) => {
+      toast('批量入库失败：' + (e && e.message ? e.message : String(e)), 4200);
+      updateBatchBar();
     });
   }
 
   function bindAccountUi() {
-    const emPick = $('embyModal');
-    if (emPick) {
-      if ($('embyClose')) $('embyClose').addEventListener('click', closeEmbyModal);
-      if ($('embyCancel')) $('embyCancel').addEventListener('click', closeEmbyModal);
-      emPick.addEventListener('click', (ev) => { if (ev.target === emPick) closeEmbyModal(); });
-      const allBox = $('embySelectAll');
-      if (allBox) allBox.addEventListener('change', () => {
-        const list = $('embySeasonList'); if (!list) return;
-        list.querySelectorAll('input[type=checkbox][data-sid]').forEach((c) => {
-          if (!c.disabled) c.checked = !!allBox.checked;
-        });
-        updateEmbyModalCount();
-      });
-      const listBox = $('embySeasonList');
-      if (listBox) listBox.addEventListener('change', updateEmbyModalCount);
-      if ($('embyConfirm')) $('embyConfirm').addEventListener('click', submitEmbySelections);
-    }
+    const batchBtn = $('batchBtn');
+    if (batchBtn) batchBtn.addEventListener('click', () => toggleBatchMode());
+    if ($('batchPickAll')) $('batchPickAll').addEventListener('click', batchSelectAll);
+    if ($('batchPickNone')) $('batchPickNone').addEventListener('click', batchSelectNone);
+    if ($('batchCancel')) $('batchCancel').addEventListener('click', exitBatchMode);
+    if ($('batchSubmit')) $('batchSubmit').addEventListener('click', submitBatchAdd);
     const ebtn = $('embyAdminBtn');
     if (ebtn) ebtn.addEventListener('click', () => { location.href = '/emby'; });
     const ubtn = $('usersAdminBtn');
@@ -2147,13 +2176,20 @@
     });
     const pe = $('pEmbyBtn');
     if (pe) pe.addEventListener('click', clickEmbyBtn);
+    window.addEventListener('focus', () => {
+      if (!isAdminRole()) return;
+      refreshTrackedSet();
+      if (ctx.seriesId && embyState.seriesId === ctx.seriesId) refreshEmbyState(ctx.seriesId);
+    });
     fetch(API_BASE + '/api/auth/me', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((j) => {
       if (!j || !j.ok || !j.user) return;
       HG_USER = j.user;
       const admin = HG_USER.role === 'admin';
+      if (batchBtn) batchBtn.hidden = !admin;
       if (ebtn) ebtn.hidden = !admin;
       if (ubtn) ubtn.hidden = !admin;
       syncEmbyBtn();
+      if (admin) refreshTrackedSet();
     }).catch(() => {});
   }
 
@@ -3166,6 +3202,7 @@
   });
 
   async function doSearch(q) {
+    if (typeof exitBatchMode === 'function') exitBatchMode();
     document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
     view.innerHTML = '<div class="loading">搜索中…</div>';
     setStatus(`搜索「${q}」…`);
