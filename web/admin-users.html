@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>账号管理 · 红果短剧</title>
+<style>
+  :root { --bg:#0f1420; --panel:#171e2e; --panel2:#1d263a; --line:#2a3550; --fg:#e8edf7; --muted:#94a3b8; --brand:#ff5a5f; --brand2:#ff7a59; --ok:#34d399; --warn:#fbbf24; --err:#f87171; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(1100px 550px at 85% -10%, #2a2142 0%, transparent 55%), var(--bg); color: var(--fg);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; min-height: 100vh; }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 24px 18px 60px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 18px; }
+  h1 { font-size: 22px; margin: 0; }
+  .spacer { flex: 1; }
+  .pill { background: var(--panel); border: 1px solid var(--line); color: var(--muted); border-radius: 999px; padding: 4px 11px; font-size: 12.5px; }
+  .pill b { color: var(--fg); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+  .panel h2 { font-size: 16px; margin: 0 0 12px; }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--panel2); color: var(--fg); border-radius: 9px; padding: 8px 13px; font: inherit; font-size: 14px; }
+  button:hover:not(:disabled) { border-color: #4b5c85; background: #253150; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.primary { background: linear-gradient(135deg, var(--brand), var(--brand2)); border-color: transparent; color: #fff; font-weight: 600; }
+  button.small { padding: 5px 10px; font-size: 13px; border-radius: 8px; }
+  button.danger { color: #fecaca; border-color: #5b2b34; background: #2b1a21; }
+  button.link { background: none; border: 0; padding: 0; color: #93c5fd; text-decoration: underline; }
+  input, select { background: #0c111c; border: 1px solid var(--line); color: var(--fg); border-radius: 9px; padding: 9px 11px; font: inherit; outline: none; }
+  input:focus, select:focus { border-color: #5b6ea0; }
+  .create { display: grid; grid-template-columns: 1.2fr 1.2fr .9fr auto; gap: 10px; align-items: center; }
+  .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .toolbar input { flex: 1; min-width: 180px; }
+  .user { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .u-main { flex: 1; min-width: 220px; }
+  .u-name { font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .u-meta { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  .u-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; border: 1px solid var(--line); color: var(--muted); }
+  .tag.admin { color: var(--brand); border-color: #6d2b38; }
+  .tag.ok { color: var(--ok); border-color: #1e5b49; }
+  .tag.off { color: var(--err); border-color: #7a3844; }
+  .msg { min-height: 20px; font-size: 13px; color: var(--err); margin-top: 8px; }
+  .empty { color: var(--muted); font-size: 13.5px; padding: 8px 0; }
+  @media (max-width: 700px) { .create { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>账号管理</h1>
+    <span class="pill">当前 <b id="meName">—</b></span>
+    <div class="spacer"></div>
+    <button class="small" id="btnEmby">Emby 管理</button>
+    <button class="small" id="btnHome">返回首页</button>
+    <button class="small" id="btnLogout">退出登录</button>
+  </header>
+
+  <section class="panel">
+    <h2>创建账号</h2>
+    <form class="create" id="createForm" autocomplete="off">
+      <input id="cUser" placeholder="用户名（2-32 字符）" required>
+      <input id="cPass" type="password" placeholder="密码（至少 6 位）" required minlength="6">
+      <select id="cRole">
+        <option value="user">普通用户（仅观看/下载）</option>
+        <option value="admin">管理员（全部权限）</option>
+      </select>
+      <button class="primary" type="submit" id="cBtn">创建账号</button>
+    </form>
+    <p class="msg" id="cMsg"></p>
+  </section>
+
+  <section class="panel">
+    <div class="toolbar">
+      <h2 style="margin:0">账号列表</h2>
+      <span style="flex:1"></span>
+      <input id="q" type="search" placeholder="按用户名筛选…">
+      <button class="small" id="btnReload">刷新</button>
+    </div>
+    <div id="list"></div>
+  </section>
+</div>
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var me = null, allUsers = [];
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+  function fmt(t) { if (!t) return '—'; var d = new Date(t); if (isNaN(d.getTime())) return t; var p = function (n) { return String(n).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+  function api(path, opts) {
+    opts = opts || {};
+    var init = { method: opts.method || 'GET', credentials: 'same-origin', headers: {} };
+    if (opts.body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
+    return fetch(path, init).then(function (r) {
+      return r.text().then(function (t) {
+        var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+        if (r.status === 401) { location.replace('/login'); throw new Error('未登录'); }
+        if (!r.ok) throw new Error((j && (j.detail || j.error)) || ('HTTP ' + r.status));
+        return j;
+      });
+    });
+  }
+  function showErr(e) { $('#cMsg').textContent = e && e.message ? e.message : String(e); $('#cMsg').style.color = '#fca5a5'; }
+  function showOk(t) { $('#cMsg').textContent = t; $('#cMsg').style.color = '#34d399'; }
+
+  function render() {
+    var q = $('#q').value.trim().toLowerCase();
+    var list = allUsers.filter(function (u) { return !q || String(u.username).toLowerCase().indexOf(q) >= 0; });
+    var box = $('#list');
+    if (!list.length) { box.innerHTML = '<div class="empty">没有匹配的账号。</div>'; return; }
+    box.innerHTML = list.map(function (u) {
+      var self = me && u.id === me.id;
+      return '<div class="user" data-id="' + esc(u.id) + '">'
+        + '<div class="u-main"><div class="u-name">' + esc(u.username)
+        + (u.role === 'admin' ? ' <span class="tag admin">管理员</span>' : ' <span class="tag">普通用户</span>')
+        + (u.enabled ? ' <span class="tag ok">启用</span>' : ' <span class="tag off">禁用</span>')
+        + (self ? ' <span class="tag">当前登录</span>' : '')
+        + (u.must_reset ? ' <span class="tag off">待重置默认凭据</span>' : '')
+        + '</div><div class="u-meta">创建 ' + esc(fmt(u.created_at)) + ' · 最近登录 ' + esc(fmt(u.last_login_at)) + ' · ID ' + esc(u.id) + '</div></div>'
+        + '<div class="u-actions">'
+        + '<button class="small" data-act="role" data-id="' + esc(u.id) + '" data-role="' + (u.role === 'admin' ? 'user' : 'admin') + '">' + (u.role === 'admin' ? '降为普通用户' : '设为管理员') + '</button>'
+        + '<button class="small" data-act="toggle" data-id="' + esc(u.id) + '" data-enable="' + (u.enabled ? '0' : '1') + '"' + (self ? ' disabled' : '') + '>' + (u.enabled ? '禁用' : '启用') + '</button>'
+        + '<button class="small" data-act="pass" data-id="' + esc(u.id) + '" data-name="' + esc(u.username) + '">重置密码</button>'
+        + '<button class="small danger" data-act="del" data-id="' + esc(u.id) + '" data-name="' + esc(u.username) + '"' + (self ? ' disabled' : '') + '>删除</button>'
+        + '</div></div>';
+    }).join('');
+  }
+
+  function load() {
+    return api('/api/admin/users').then(function (j) { allUsers = j.users || []; render(); }).catch(showErr);
+  }
+
+  $('#list').addEventListener('click', function (ev) {
+    var b = ev.target.closest ? ev.target.closest('button[data-act]') : null;
+    if (!b) return;
+    var id = b.getAttribute('data-id'), act = b.getAttribute('data-act');
+    var run = null;
+    if (act === 'role') run = api('/api/admin/users/' + id, { method: 'PATCH', body: { role: b.getAttribute('data-role') } });
+    else if (act === 'toggle') run = api('/api/admin/users/' + id, { method: 'PATCH', body: { enabled: b.getAttribute('data-enable') === '1' } });
+    else if (act === 'pass') {
+      var np = window.prompt('为「' + b.getAttribute('data-name') + '」设置新密码（至少 6 位）：', '');
+      if (np === null) return;
+      if (np.length < 6) { showErr(new Error('新密码至少 6 位')); return; }
+      run = api('/api/admin/users/' + id, { method: 'PATCH', body: { password: np } });
+    } else if (act === 'del') {
+      if (!window.confirm('确定删除账号「' + b.getAttribute('data-name') + '」吗？')) return;
+      run = api('/api/admin/users/' + id, { method: 'DELETE' });
+    }
+    if (!run) return;
+    b.disabled = true;
+    run.then(function () { return load(); }).then(function () { showOk('操作成功'); }).catch(function (e) { showErr(e); load(); });
+  });
+
+  $('#createForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var u = $('#cUser').value.trim(), p = $('#cPass').value, role = $('#cRole').value;
+    if (!u || !p) { showErr(new Error('请输入用户名和密码')); return; }
+    $('#cBtn').disabled = true;
+    api('/api/admin/users', { method: 'POST', body: { username: u, password: p, role: role } }).then(function (j) {
+      $('#cUser').value = ''; $('#cPass').value = '';
+      showOk('已创建账号：' + j.user.username + '（' + (j.user.role === 'admin' ? '管理员' : '普通用户') + '）');
+      return load();
+    }).catch(showErr).finally(function () { $('#cBtn').disabled = false; });
+  });
+  $('#q').addEventListener('input', render);
+  $('#btnReload').addEventListener('click', load);
+  $('#btnHome').addEventListener('click', function () { location.href = '/'; });
+  $('#btnEmby').addEventListener('click', function () { location.href = '/emby'; });
+  $('#btnLogout').addEventListener('click', function () {
+    api('/api/auth/logout', { method: 'POST' }).catch(function () {}).finally(function () { location.replace('/login'); });
+  });
+
+  api('/api/auth/me').then(function (j) {
+    me = j.user; $('#meName').textContent = me.username;
+    if (!me || me.role !== 'admin') { location.replace('/'); return; }
+    return load();
+  }).catch(function () {});
+})();
+</script>
+</body>
+</html>

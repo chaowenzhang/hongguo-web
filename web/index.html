@@ -48,6 +48,9 @@
     </button>
     <button id="themeBtn" class="icon-btn" title="切换主题">◐</button>
     <button id="keyBtn" class="icon-btn" title="链路密钥">🔑</button>
+    <button id="embyAdminBtn" class="icon-btn" title="Emby 入库管理" hidden>📺</button>
+    <button id="usersAdminBtn" class="icon-btn" title="账号管理" hidden>👥</button>
+    <button id="logoutBtn" class="icon-btn" title="退出登录">⏻</button>
   </div>
 </header>
 
@@ -160,6 +163,8 @@
         </button>
         <!-- 下载按钮：点击弹出范围选择卡片，把选定集数下载到服务端 download 目录 -->
         <button id="pDlBtn" class="ep-btn" title="下载剧集到本机" hidden>下载</button>
+        <!-- 加入 Emby：仅管理员可见，把当前整部剧生成 STRM/NFO 写入 Emby 媒体库 -->
+        <button id="pEmbyBtn" class="ep-btn" title="把整部剧加入 Emby 媒体库" hidden>加入 Emby</button>
       </div>
       <div class="pStatus-wrap">
         <p id="pStatus" class="muted"></p>

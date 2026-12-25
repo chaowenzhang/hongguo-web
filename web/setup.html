@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设置管理员账号 · 红果短剧</title>
+<style>
+  :root { --bg:#0f1420; --panel:#171e2e; --line:#2a3550; --fg:#e8edf7; --muted:#94a3b8; --brand:#ff5a5f; --brand2:#ff7a59; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(900px 500px at 80% -10%, #2a2142 0%, transparent 55%), var(--bg); color: var(--fg);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .box { width: 100%; max-width: 400px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 26px 24px 22px; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+  .logo { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .logo .mark { width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(135deg, var(--brand), var(--brand2)); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; color: #fff; }
+  h1 { font-size: 19px; margin: 0; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  .warn { background: #2a1a21; border: 1px solid #5b2b34; color: #fecaca; border-radius: 10px; padding: 9px 11px; font-size: 13px; margin-bottom: 6px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 14px 0 6px; }
+  input { width: 100%; background: #0c111c; border: 1px solid var(--line); color: var(--fg); border-radius: 10px; padding: 11px 12px; font: inherit; outline: none; }
+  input:focus { border-color: #5b6ea0; }
+  button { width: 100%; margin-top: 20px; border: 0; border-radius: 10px; padding: 11px 14px; font: inherit; font-weight: 600; color: #fff;
+    background: linear-gradient(135deg, var(--brand), var(--brand2)); cursor: pointer; }
+  button:disabled { opacity: .6; cursor: not-allowed; }
+  .msg { min-height: 20px; margin-top: 12px; font-size: 13px; color: #fca5a5; }
+  .hint { color: var(--muted); font-size: 12.5px; margin-top: 12px; }
+  .link { background: none; border: 0; color: #93c5fd; width: auto; margin: 0; padding: 0; font-weight: 400; cursor: pointer; text-decoration: underline; }
+</style>
+</head>
+<body>
+  <form class="box" id="form" autocomplete="off">
+    <div class="logo"><div class="mark">红</div><div><h1>设置管理员账号</h1></div></div>
+    <p class="sub">当前仍在使用默认管理员账号，请先重新设置用户名和密码。</p>
+    <div class="warn">首次使用必须修改默认凭据后才能进入系统。</div>
+    <label>当前用户名</label>
+    <input id="cur" readonly>
+    <label for="u">新用户名</label>
+    <input id="u" name="username" autocomplete="off" required>
+    <label for="p">新密码（至少 6 位）</label>
+    <input id="p" name="password" type="password" autocomplete="new-password" required minlength="6">
+    <label for="p2">确认新密码</label>
+    <input id="p2" type="password" autocomplete="new-password" required minlength="6">
+    <button id="btn" type="submit">保存并进入</button>
+    <div class="msg" id="msg"></div>
+    <p class="hint">忘记密码或需要重新初始化：删除 server/config/users.json 后重启容器，会恢复默认 admin / admin。<br>
+      <button type="button" class="link" id="logout">退出登录</button></p>
+  </form>
+<script>
+(function () {
+  var msg = document.getElementById('msg');
+  function go(p) { location.replace(p); }
+  fetch('/api/auth/me', { credentials: 'same-origin' }).then(function (r) {
+    if (r.status === 401) { go('/login'); throw new Error('redirect'); }
+    return r.json();
+  }).then(function (j) {
+    if (!j || !j.user) return;
+    if (!j.must_reset_credentials) { go('/'); return; }
+    document.getElementById('cur').value = j.user.username;
+  }).catch(function (e) { if (e && e.message === 'redirect') return; });
+  document.getElementById('logout').addEventListener('click', function () {
+    fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).finally(function () { go('/login'); });
+  });
+  document.getElementById('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var u = document.getElementById('u').value.trim();
+    var p = document.getElementById('p').value;
+    var p2 = document.getElementById('p2').value;
+    if (u.length < 2) { msg.textContent = '用户名至少 2 个字符'; return; }
+    if (p.length < 6) { msg.textContent = '密码至少 6 位'; return; }
+    if (p !== p2) { msg.textContent = '两次输入的密码不一致'; return; }
+    var btn = document.getElementById('btn');
+    btn.disabled = true; btn.textContent = '保存中…'; msg.textContent = '';
+    fetch('/api/auth/credentials', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: u, password: p }),
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        var j = null; try { j = t ? JSON.parse(t) : null; } catch (err) {}
+        if (!r.ok) throw new Error((j && (j.detail || j.error)) || ('HTTP ' + r.status));
+        return j;
+      });
+    }).then(function () { go('/'); })
+      .catch(function (err) {
+        msg.textContent = err && err.message ? err.message : '保存失败';
+        btn.disabled = false; btn.textContent = '保存并进入';
+      });
+  });
+})();
+</script>
+</body>
+</html>

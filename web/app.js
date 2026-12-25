@@ -338,6 +338,7 @@
       const err = new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
       err.status = res.status;
       err.payload = data;
+      if (res.status === 401) handle401();
       throw err;
     }
     // 业务接口认了这个密钥 → 之前的 401 属于已恢复的情形，熔断计数归零。
@@ -1930,9 +1931,125 @@
     return t;
   }
 
+  // ---------- 账号 / 管理员「加入 Emby」按钮 ----------
+  let HG_USER = null;
+  let embyState = { seriesId: '', status: 'idle', tracked: false, error: '', timer: null };
+
+  function isAdminRole() { return !!(HG_USER && HG_USER.role === 'admin'); }
+  function stopEmbyPoll() { if (embyState.timer) { clearTimeout(embyState.timer); embyState.timer = null; } }
+  function applyEmbyBtn() {
+    const b = $('pEmbyBtn'); if (!b) return;
+    if (b.hidden || embyState.seriesId !== ctx.seriesId) return;
+    if (embyState.status === 'queued' || embyState.status === 'running') {
+      b.disabled = true; b.textContent = '入库中…'; b.title = '后台正在生成 STRM/NFO，可到 Emby 入库管理查看队列';
+    } else if (embyState.tracked) {
+      b.disabled = false; b.textContent = '已加入 Emby';
+      b.title = embyState.error ? ('已入库；上次同步失败：' + embyState.error + '（点击重新同步）') : '已入库；点击可重新同步整部剧';
+    } else {
+      b.disabled = false; b.textContent = '加入 Emby';
+      b.title = embyState.error ? ('上次入库失败：' + embyState.error + '（点击重试）') : '把整部剧加入 Emby 媒体库';
+    }
+  }
+  function syncEmbyBtn() {
+    const b = $('pEmbyBtn'); if (!b) return;
+    if (!isAdminRole() || !ctx.seriesId || !ctx.episodes.length) {
+      b.hidden = true; stopEmbyPoll(); return;
+    }
+    b.hidden = false;
+    if (embyState.seriesId !== ctx.seriesId) {
+      stopEmbyPoll();
+      embyState = { seriesId: ctx.seriesId, status: 'idle', tracked: false, error: '', timer: null };
+      applyEmbyBtn();
+      refreshEmbyState(ctx.seriesId);
+    } else {
+      applyEmbyBtn();
+      if (embyState.status === 'queued' || embyState.status === 'running') scheduleEmbyPoll(ctx.seriesId);
+    }
+  }
+  function scheduleEmbyPoll(sid) {
+    stopEmbyPoll();
+    embyState.timer = setTimeout(() => {
+      if (embyState.seriesId === sid) refreshEmbyState(sid);
+    }, 2000);
+  }
+  function refreshEmbyState(sid) {
+    if (!isAdminRole() || !sid) return;
+    api('/api/emby/status?series_id=' + encodeURIComponent(sid)).then((j) => {
+      if (embyState.seriesId !== sid || ctx.seriesId !== sid) return;
+      const s = j.series || {};
+      const last = s.last_task || null;
+      embyState.tracked = !!s.tracked;
+      embyState.error = (last && last.status === 'failed') ? (last.error || last.message || '')
+        : ((s.entry && s.entry.last_error) || '');
+      const active = s.active_task;
+      if (active && (active.status === 'queued' || active.status === 'running')) {
+        embyState.status = active.status;
+        applyEmbyBtn();
+        scheduleEmbyPoll(sid);
+        return;
+      }
+      const wasActive = embyState.status === 'queued' || embyState.status === 'running';
+      embyState.status = 'idle';
+      applyEmbyBtn();
+      if (wasActive && embyState.tracked) toast('《' + (ctx.title || '该剧') + '》已加入 Emby');
+    }).catch((e) => {
+      if (e && e.status === 401) return;
+      embyState.error = e && e.message ? e.message : String(e);
+    });
+  }
+  function clickEmbyBtn() {
+    const sid = ctx.seriesId;
+    if (!isAdminRole() || !sid) return;
+    if (embyState.status === 'queued' || embyState.status === 'running') return;
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, API_KEY ? { 'x-api-key': API_KEY } : {});
+    if (embyState.tracked) {
+      if (!window.confirm('《' + (ctx.title || '') + '》已在 Emby 媒体库中，重新同步整部剧的 STRM/NFO？')) return;
+      embyState.status = 'running'; applyEmbyBtn();
+      api('/api/emby/sync', { method: 'POST', headers, body: JSON.stringify({ series_id: sid }) }).then(() => {
+        toast('已提交同步任务'); scheduleEmbyPoll(sid);
+      }).catch((e) => {
+        embyState.status = 'idle'; embyState.error = e && e.message ? e.message : String(e);
+        applyEmbyBtn(); toast('同步提交失败：' + embyState.error);
+      });
+      return;
+    }
+    embyState.status = 'queued'; applyEmbyBtn();
+    api('/api/emby/add', { method: 'POST', headers, body: JSON.stringify({ series_id: sid }) }).then((j) => {
+      toast(j.already ? '该剧已在 Emby 媒体库中' : '已提交入库任务，后台正在生成 STRM/NFO…');
+      refreshEmbyState(sid);
+      scheduleEmbyPoll(sid);
+    }).catch((e) => {
+      embyState.status = 'idle'; embyState.error = e && e.message ? e.message : String(e);
+      applyEmbyBtn(); toast('加入 Emby 失败：' + embyState.error);
+    });
+  }
+
+  function bindAccountUi() {
+    const ebtn = $('embyAdminBtn');
+    if (ebtn) ebtn.addEventListener('click', () => { location.href = '/emby'; });
+    const ubtn = $('usersAdminBtn');
+    if (ubtn) ubtn.addEventListener('click', () => { location.href = '/admin/users'; });
+    const lbtn = $('logoutBtn');
+    if (lbtn) lbtn.addEventListener('click', () => {
+      fetch(API_BASE + '/api/auth/logout', { method: 'POST', credentials: 'same-origin' })
+        .catch(() => {}).finally(() => { location.replace('/login'); });
+    });
+    const pe = $('pEmbyBtn');
+    if (pe) pe.addEventListener('click', clickEmbyBtn);
+    fetch(API_BASE + '/api/auth/me', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((j) => {
+      if (!j || !j.ok || !j.user) return;
+      HG_USER = j.user;
+      const admin = HG_USER.role === 'admin';
+      if (ebtn) ebtn.hidden = !admin;
+      if (ubtn) ubtn.hidden = !admin;
+      syncEmbyBtn();
+    }).catch(() => {});
+  }
+
   /** 同步播放器内「下载」按钮：有剧集列表（连续剧）才显示，单集播放隐藏。 */
   function syncDlBtn() {
     $('pDlBtn').hidden = !(ctx.seriesId && ctx.episodes.length);
+    syncEmbyBtn();
   }
 
   /**
@@ -3001,6 +3118,11 @@
    * 卡片反复开关、接口反复打，用户完全没法操作。所以这里有熔断 + 最小间隔。
    */
   function handle401() {
+    // 账号体系：401 统一回到登录页（Cookie/Bearer 会话失效后不再做密钥自愈）
+    try {
+      if (location.pathname !== '/login') location.replace('/login');
+    } catch (e) { location.href = '/login'; }
+    return;
     // 自愈已在进行中时不重复发起：loadTab 等会并发打多个接口，
     // 它们几乎同时 401，不去重的话一次故障就把计数打满，直接误熔断。
     if (key401Pending) return;
@@ -3258,6 +3380,7 @@
   // ---------- 启动 ----------
   (async function boot() {
     renderApiInfo();
+    bindAccountUi();
     // 拿不到密钥时不在这里弹卡（刚打开页面就弹遮罩很吓人），
     // 而是转入后台重试：后端起来后自动拿到并加载首页。
     // interactive=false 时 ensureKey 仍会启动退避重试，只是不改弹层文案。

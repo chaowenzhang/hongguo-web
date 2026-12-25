@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emby 入库管理 · 红果短剧</title>
+<style>
+  :root { --bg:#0f1420; --panel:#171e2e; --panel2:#1d263a; --line:#2a3550; --fg:#e8edf7; --muted:#94a3b8; --brand:#ff5a5f; --brand2:#ff7a59; --ok:#34d399; --warn:#fbbf24; --err:#f87171; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(1100px 550px at 85% -10%, #2a2142 0%, transparent 55%), var(--bg); color: var(--fg);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; min-height: 100vh; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 18px 60px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 18px; }
+  h1 { font-size: 22px; margin: 0; }
+  .spacer { flex: 1; }
+  .pill { background: var(--panel); border: 1px solid var(--line); color: var(--muted); border-radius: 999px; padding: 4px 11px; font-size: 12.5px; }
+  .pill b { color: var(--fg); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+  .panel h2 { font-size: 16px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+  .panel h2 small { color: var(--muted); font-weight: 400; font-size: 12.5px; }
+  .row-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--panel2); color: var(--fg); border-radius: 9px; padding: 8px 13px; font: inherit; font-size: 14px; }
+  button:hover:not(:disabled) { border-color: #4b5c85; background: #253150; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.primary { background: linear-gradient(135deg, var(--brand), var(--brand2)); border-color: transparent; color: #fff; font-weight: 600; }
+  button.small { padding: 5px 10px; font-size: 13px; border-radius: 8px; }
+  button.danger { color: #fecaca; border-color: #5b2b34; background: #2b1a21; }
+  .kv { display: grid; grid-template-columns: 150px 1fr; gap: 7px 12px; font-size: 13.5px; margin: 0; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; word-break: break-all; }
+  .check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+  .item { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .item .main { flex: 1; min-width: 240px; }
+  .item .title { font-weight: 600; font-size: 14.5px; }
+  .item .meta { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  .item .err { color: var(--err); font-size: 12.5px; margin-top: 4px; word-break: break-all; }
+  .item .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; border: 1px solid var(--line); color: var(--muted); margin-right: 4px; }
+  .tag.ok { color: var(--ok); border-color: #1e5b49; }
+  .tag.air { color: var(--warn); border-color: #5a4a1a; }
+  .tag.run { color: #93c5fd; border-color: #2b4a7a; }
+  .tag.fail { color: var(--err); border-color: #7a3844; }
+  .tasks { display: flex; flex-direction: column; gap: 8px; }
+  .task { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+  .task .t-main { flex: 1; min-width: 220px; }
+  .task .t-msg { color: var(--muted); font-size: 12.5px; }
+  .bar { height: 5px; background: #0c111c; border-radius: 99px; overflow: hidden; margin-top: 6px; max-width: 320px; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--brand), var(--brand2)); }
+  .errlist { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+  .errlist li { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; font-size: 13px; }
+  .errlist .e-head { color: #fca5a5; font-weight: 600; }
+  .empty { color: var(--muted); font-size: 13.5px; padding: 8px 0; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(16px); opacity: 0; background: #0b1220; border: 1px solid #3a4a70; color: var(--fg); padding: 10px 16px; border-radius: 10px; transition: .2s; max-width: min(92vw, 560px); z-index: 50; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.err { border-color: #7a3844; color: #fecaca; }
+  @media (max-width: 600px) { .kv { grid-template-columns: 110px 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Emby 入库管理</h1>
+    <div class="pills" id="pills"></div>
+    <div class="spacer"></div>
+    <button class="small" id="btnUsers">账号管理</button>
+    <button class="small" id="btnHome">返回首页</button>
+    <button class="small" id="btnLogout">退出登录</button>
+  </header>
+
+  <section class="panel">
+    <div class="row-between">
+      <h2 style="margin:0">同步操作</h2>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button id="btnSyncUpdate" title="只检查连载中、未完结的剧">检查更新（跳过完结）</button>
+        <button class="primary" id="btnSyncAll">全部强制同步</button>
+        <button id="btnReload">刷新</button>
+      </div>
+    </div>
+    <dl class="kv">
+      <dt>媒体库目录</dt><dd id="kLibrary">—</dd>
+      <dt>播放地址前缀</dt><dd id="kBase">—</dd>
+      <dt>清晰度</dt><dd id="kQuality">—</dd>
+      <dt>定时同步</dt><dd id="kInterval">—</dd>
+      <dt>Emby 自动刷新</dt><dd id="kEmby">—</dd>
+    </dl>
+  </section>
+
+  <section class="panel">
+    <div class="row-between">
+      <h2 style="margin:0">已入库短剧 <small id="trackedHint"></small></h2>
+      <label class="check"><input type="checkbox" id="delFiles" checked> 移除时同时删除已生成的库文件</label>
+    </div>
+    <div id="trackedList"></div>
+  </section>
+
+  <section class="panel">
+    <h2>同步队列 <small>单并发顺序执行；排队 / 进行中 / 完成 / 失败，最新在上</small></h2>
+    <div class="tasks" id="tasks"></div>
+  </section>
+
+  <section class="panel">
+    <h2>最近播放失败 <small>如 VVC/ByteVC2 专属分集；最新在上</small></h2>
+    <ul class="errlist" id="errList"></ul>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+(function () {
+  'use strict';
+  var $ = function (s) { return document.querySelector(s); };
+  var state = { last: null, busy: false, timer: null };
+  var toastTimer = null;
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+  function fmt(t) { if (!t) return '—'; var d = new Date(t); if (isNaN(d.getTime())) return t; var p = function (n) { return String(n).padStart(2, '0'); }; return (d.getMonth()+1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); }
+  function toast(msg, err) {
+    var t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.className = 'toast' + (err ? ' err' : ''); }, err ? 4200 : 2600);
+  }
+  function api(path, opts) {
+    opts = opts || {};
+    var init = { method: opts.method || 'GET', credentials: 'same-origin', headers: {} };
+    if (opts.body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
+    return fetch(path, init).then(function (r) {
+      return r.text().then(function (t) {
+        var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+        if (r.status === 401) { location.replace('/login'); throw new Error('未登录'); }
+        if (!r.ok) throw new Error((j && (j.detail || j.error)) || ('HTTP ' + r.status));
+        return j;
+      });
+    });
+  }
+  var TYPE_LABEL = { add: '入库', sync: '同步', sync_all: '全部同步', remove: '移除' };
+  var STATUS_LABEL = { queued: '排队中', running: '进行中', done: '完成', failed: '失败' };
+  var STATUS_CLASS = { queued: '', running: 'run', done: 'ok', failed: 'fail' };
+
+  function renderTracked(list) {
+    var box = $('#trackedList');
+    $('#trackedHint').textContent = list.length ? ('共 ' + list.length + ' 部') : '';
+    if (!list.length) { box.innerHTML = '<div class="empty">还没有已入库的短剧。管理员在任意短剧播放页点「加入 Emby」即可入库整部剧。</div>'; return; }
+    box.innerHTML = list.map(function (t) {
+      var st = t.status === '完结' ? '<span class="tag ok">完结</span>' : (t.status ? '<span class="tag air">' + esc(t.status) + '</span>' : '');
+      var cats = (t.categories || []).slice(0, 4).map(function (c) { return '<span class="tag">' + esc(c) + '</span>'; }).join('');
+      return '<div class="item" data-id="' + esc(t.series_id) + '">'
+        + '<div class="main"><div class="title">' + esc(t.title) + ' <code style="color:#7f8fb0;font-size:11.5px">' + esc(t.series_id) + '</code></div>'
+        + '<div class="meta">' + st + ' ' + (t.episode_count || 0) + ' 集 · 最近同步 ' + esc(fmt(t.last_sync_at)) + ' · 添加人 ' + esc(t.added_by || '—') + (cats ? ' · ' + cats : '') + '</div>'
+        + (t.last_error ? '<div class="err">' + esc(t.last_error) + '</div>' : '')
+        + '</div><div class="acts">'
+        + '<button class="small" data-act="sync" data-id="' + esc(t.series_id) + '">同步</button>'
+        + '<button class="small danger" data-act="remove" data-id="' + esc(t.series_id) + '" data-title="' + esc(t.title) + '">移除</button>'
+        + '</div></div>';
+    }).join('');
+  }
+
+  function renderTasks(tasks, currentId) {
+    var box = $('#tasks');
+    if (!tasks.length) { box.innerHTML = '<div class="empty">暂无任务。</div>'; return; }
+    box.innerHTML = tasks.map(function (t) {
+      var status = t.status || 'queued';
+      var p = t.progress || {};
+      var pct = p.total > 0 ? Math.min(100, Math.round((p.done || 0) * 100 / p.total)) : (status === 'done' ? 100 : 0);
+      var isCur = t.id === currentId;
+      var target = t.title || (t.series_id ? ('剧集 ' + t.series_id) : (t.type === 'sync_all' ? '所有已入库短剧' : '—'));
+      var prog = (status === 'running' || status === 'done') && p.total > 0
+        ? ('分集 ' + (p.done || 0) + '/' + p.total + ' · 写入/更新 ' + (p.written || 0) + ' 个文件') : '';
+      return '<div class="task" data-task="' + esc(t.id) + '">'
+        + '<span class="tag ' + (STATUS_CLASS[status] || '') + '">' + esc(STATUS_LABEL[status] || status) + '</span>'
+        + '<div class="t-main"><div><b>' + esc(TYPE_LABEL[t.type] || t.type) + '</b> · ' + esc(target) + (t.periodic ? ' <span class="tag">定时</span>' : '') + '</div>'
+        + '<div class="t-msg">' + esc(t.message || '') + (prog ? ' · ' + esc(prog) : '') + (t.created_by ? ' · 发起人 ' + esc(t.created_by) : '') + ' · ' + esc(fmt(t.created_at)) + '</div>'
+        + (t.error ? '<div class="t-msg" style="color:#fca5a5">' + esc(t.error) + '</div>' : '')
+        + (status === 'running' ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '')
+        + '</div>'
+        + (status === 'failed' ? '<button class="small" data-act="retry" data-task="' + esc(t.id) + '">重试</button>' : '')
+        + '</div>';
+    }).join('');
+  }
+
+  function renderErrors(list) {
+    var box = $('#errList');
+    if (!list.length) { box.innerHTML = '<li class="empty" style="border:none;background:none;padding:0">暂无播放失败记录。</li>'; return; }
+    box.innerHTML = list.map(function (e) {
+      return '<li><div class="e-head">HTTP ' + esc(e.status) + (e.code ? ' · ' + esc(e.code) : '') + ' · vid ' + esc(e.vid) + ' · ' + esc(fmt(e.at)) + '</div><div>' + esc(e.detail || '') + '</div></li>';
+    }).join('');
+  }
+
+  function render(s) {
+    state.last = s;
+    var pills = [
+      '<span class="pill">已入库 <b>' + s.tracked.length + '</b> 部</span>',
+      (s.current_task_id ? '<span class="pill"><b style="color:#93c5fd">有任务进行中</b></span>' : ''),
+      (s.queued_count ? '<span class="pill">排队 <b>' + s.queued_count + '</b></span>' : '')
+    ];
+    $('#pills').innerHTML = pills.join('');
+    $('#kLibrary').textContent = s.library_dir || '—';
+    $('#kBase').textContent = s.stream_base_url || '（未配置：可在 compose 设置 EMBY_STREAM_BASE_URL）';
+    $('#kQuality').textContent = s.quality || '—';
+    $('#kInterval').textContent = s.sync_interval_min ? ('每 ' + s.sync_interval_min + ' 分钟检查已入库且未完结的剧') : '已关闭（仅手动同步）';
+    $('#kEmby').textContent = s.emby_notify_enabled ? '已配置（库有变化时自动通知 Emby 刷新）' : '未配置（同步后请到 Emby 里手动扫描媒体库）';
+    renderTracked(s.tracked || []);
+    renderTasks(s.tasks || [], s.current_task_id || '');
+    renderErrors(s.recent_play_errors || []);
+  }
+
+  function refresh() {
+    return api('/api/emby/status').then(render).catch(function (e) {
+      if (e && e.message !== '未登录' && e.message !== '需要管理员权限') console.warn(e);
+      if (e && e.message === '需要管理员权限') location.replace('/');
+    });
+  }
+
+  function afterOp(promise, okMsg) {
+    state.busy = true;
+    promise.then(function (j) {
+      if (j && j.task) toast(okMsg + '：已提交任务 ' + j.task.id);
+      else toast(okMsg);
+      return refresh();
+    }).catch(function (e) { toast(e && e.message ? e.message : String(e), true); refresh(); })
+      .finally(function () { state.busy = false; });
+  }
+
+  $('#btnSyncAll').addEventListener('click', function () {
+    afterOp(api('/api/emby/sync', { method: 'POST', body: { force: true } }), '全部强制同步');
+  });
+  $('#btnSyncUpdate').addEventListener('click', function () {
+    afterOp(api('/api/emby/sync', { method: 'POST', body: { force: false } }), '检查更新');
+  });
+  $('#btnReload').addEventListener('click', function () { refresh(); });
+  $('#trackedList').addEventListener('click', function (ev) {
+    var b = ev.target.closest ? ev.target.closest('button[data-act]') : null;
+    if (!b) return;
+    var act = b.getAttribute('data-act'), id = b.getAttribute('data-id');
+    if (act === 'sync') {
+      afterOp(api('/api/emby/sync', { method: 'POST', body: { series_id: id } }), '同步');
+    } else if (act === 'remove') {
+      var del = $('#delFiles').checked;
+      if (!window.confirm('确定移除「' + b.getAttribute('data-title') + '」吗？' + (del ? '\n同时会删除已生成的 STRM / NFO / 海报文件。' : '\n只移除记录，已生成的文件保留。'))) return;
+      afterOp(api('/api/emby/series/' + id + '?delete=' + (del ? '1' : '0'), { method: 'DELETE' }), '移除');
+    }
+  });
+  $('#tasks').addEventListener('click', function (ev) {
+    var b = ev.target.closest ? ev.target.closest('button[data-act="retry"]') : null;
+    if (!b) return;
+    afterOp(api('/api/emby/tasks/' + b.getAttribute('data-task') + '/retry', { method: 'POST', body: {} }), '重试');
+  });
+  document.addEventListener('click', function (ev) {
+    var t = ev.target;
+    if (!(t instanceof HTMLElement)) return;
+    // 顶部按钮（避免和列表按钮委托冲突，统一按 id 处理）
+    if (t.id === 'btnHome') location.href = '/';
+    if (t.id === 'btnUsers') location.href = '/admin/users';
+    if (t.id === 'btnLogout') { api('/api/auth/logout', { method: 'POST' }).catch(function () {}).finally(function () { location.replace('/login'); }); }
+  });
+
+  api('/api/auth/me').then(function (j) {
+    if (!j.user || j.user.role !== 'admin') { location.replace('/'); return; }
+    refresh();
+    state.timer = setInterval(function () {
+      if (!document.hidden && !state.busy) refresh();
+    }, 1500);
+  }).catch(function () {});
+})();
+</script>
+</body>
+</html>

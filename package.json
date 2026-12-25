@@ -1,7 +1,7 @@
 {
   "name": "hongguo-web",
-  "version": "1.4.8",
-  "description": "果壳剧场 · 短剧播放器（Node.js 后端 + 浏览器前端，零第三方依赖）",
+  "version": "1.5.0",
+  "description": "果壳剧场 · 短剧播放器（Node.js 后端 + 浏览器前端，零第三方依赖）（fork：账号登录 + Emby 入库管理与联动）",
   "main": "server/src/main.js",
   "scripts": {
     "start": "node server/src/main.js",

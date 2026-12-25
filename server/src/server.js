@@ -10,9 +10,13 @@
  */
 
 const http = require('http');
+const fs = require('fs');
 const path = require('path');
 
 const KeyStore = require('./core/keystore');
+const Auth = require('./core/auth');
+const Users = require('./core/users');
+const { EmbyService, EmbyError } = require('./service/emby');
 const Safeguards = require('./core/safeguards');
 const Client = require('./service/client');
 const ShareLink = require('./service/share-link');
@@ -37,7 +41,43 @@ const CLIENT_EVENTS = [];
 const CLIENT_EVENTS_MAX = 40;
 const RECENT_MAX = 20;
 
-const EXEMPT = new Set(['/', '/ui', '/img', '/favicon.ico', '/health', '/api-key']);
+/** 旧的数据/动作接口路径：未登录时这些要返回 401 JSON，而不是 302 到登录页。 */
+const DATA_PATHS = new Set([
+  '/api-key', '/search', '/search/page', '/rank', '/latest', '/filters', '/browse',
+  '/episodes', '/seasons', '/play', '/stream', '/video_url', '/img', '/share/resolve',
+  '/download', '/download/task', '/download/task/retry', '/prewarm', '/transcode/status',
+  '/client-event', '/metrics/batch', '/stats',
+]);
+
+function isDataRequest(method, pathname) {
+  if (pathname.startsWith('/api/')) return true;
+  if (pathname.startsWith('/admin/keys')) return true;
+  if (method !== 'GET' && method !== 'HEAD') return true;
+  return DATA_PATHS.has(pathname);
+}
+
+function publicUser(u) {
+  return {
+    id: u.id,
+    username: u.username,
+    role: u.role,
+    enabled: u.enabled,
+    must_reset: u.must_reset === true,
+    created_at: u.created_at || '',
+    updated_at: u.updated_at || '',
+    last_login_at: u.last_login_at || '',
+  };
+}
+
+/** 由请求推导浏览器/反代看到的站点根地址（用于 .strm 里 Emby 可访问的前缀）。 */
+function reqOrigin(req) {
+  const h = req && req.headers ? req.headers : {};
+  const xfProto = String(h['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  const proto = xfProto === 'https' ? 'https' : (xfProto === 'http' ? 'http' : (req.socket && req.socket.encrypted ? 'https' : 'http'));
+  let host = String(h['x-forwarded-host'] || h.host || '').split(',')[0].trim();
+  if (!host) host = '127.0.0.1';
+  return proto + '://' + host;
+}
 
 /** 触发空闲清理的桶数量阈值：HG_RATE_BUCKETS_MAX，默认 4096。 */
 const RATE_BUCKETS_MAX = Config.num('runtime.rate_buckets_max', 4096);
@@ -100,6 +140,13 @@ class Server {
     this.buckets = new Map();
     this.stats = { requests: 0, errors: 0, risk: 0, authFail: 0 };
     this.httpServer = null;
+
+    // 账号 / 会话 / Emby 联动
+    this.users = new Users.UserStore();
+    this.sessions = new Users.SessionStore();
+    this.loginLimiter = new Auth.LoginLimiter();
+    this.emby = new EmbyService();
+    this.emby.startPeriodic();
   }
 
   /** 管理口令。 */
@@ -199,38 +246,101 @@ class Server {
       if (method === 'OPTIONS') {
         res.writeHead(204, {
           'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET,HEAD,POST,DELETE,OPTIONS',
-          'Access-Control-Allow-Headers': 'content-type,x-api-key,x-admin-token,range',
+          'Access-Control-Allow-Methods': 'GET,HEAD,POST,PATCH,DELETE,OPTIONS',
+          'Access-Control-Allow-Headers': 'content-type,x-api-key,x-admin-token,range,authorization',
           'Access-Control-Max-Age': '86400',
         });
         res.end();
         return;
       }
 
-      // 静态资源优先：前端页面与 JS/CSS 不参与 API 鉴权
+      // ---- 免登录入口 ----
+      if (method === 'GET' && pathname === '/health') {
+        await this.route(req, res, method, pathname, q);
+        return;
+      }
+      if (method === 'GET' && (pathname === '/login' || pathname === '/setup')) {
+        await this.servePage(res, pathname === '/login' ? 'login.html' : 'setup.html');
+        return;
+      }
+      if (method === 'GET' && pathname === '/favicon.ico') {
+        await Res.serveStatic(req, res, pathname, this.webDir);
+        return;
+      }
+      // 给 Emby 的免 Cookie 播放路由：令牌在路径里
+      const vm = /^\/v\/([a-f0-9]+)\/(\d{1,30})\.mp4$/.exec(pathname);
+      if (vm && (method === 'GET' || method === 'HEAD')) {
+        await this.handleEmbyStream(req, res, vm[1], vm[2], method === 'HEAD');
+        return;
+      }
+      if (method === 'POST' && pathname === '/api/auth/login') {
+        await this.handleAuthApi(req, res, method, pathname, q, null);
+        return;
+      }
+
+      // ---- 登录态解析 ----
+      const auth = Auth.authenticate(req, this.users, this.sessions);
+      if (pathname === '/api/auth' || pathname.startsWith('/api/auth/')) {
+        await this.handleAuthApi(req, res, method, pathname, q, auth);
+        return;
+      }
+      const dataReq = isDataRequest(method, pathname);
+      if (!auth) {
+        this.stats.authFail++;
+        if (!dataReq && (method === 'GET' || method === 'HEAD')) {
+          res.writeHead(302, { Location: '/login', 'Cache-Control': 'no-store' });
+          res.end();
+          return;
+        }
+        Res.fail(req, res, 401, '未登录或会话已过期，请先登录', 'code', 'UNAUTHENTICATED');
+        return;
+      }
+      const user = auth.user;
+      if (user.must_reset) {
+        if (!dataReq && method === 'GET') {
+          res.writeHead(302, { Location: '/setup', 'Cache-Control': 'no-store' });
+          res.end();
+          return;
+        }
+        Res.fail(req, res, 403, '首次使用必须重新设置账号和密码', 'code', 'MUST_CHANGE_CREDENTIALS');
+        return;
+      }
+
+      // ---- 管理员独立页面 ----
+      if (method === 'GET' && (pathname === '/admin/users' || pathname === '/emby')) {
+        if (user.role !== 'admin') {
+          res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' });
+          res.end();
+          return;
+        }
+        await this.servePage(res, pathname === '/emby' ? 'emby-admin.html' : 'admin-users.html');
+        return;
+      }
+
+      // ---- 管理员 API / Emby 联动 API（仅 admin） ----
+      if (pathname === '/api/admin/users' || pathname.startsWith('/api/admin/users/')) {
+        await this.handleAdminUsersApi(req, res, method, pathname, q, auth);
+        return;
+      }
+      if (pathname === '/api/emby' || pathname.startsWith('/api/emby/')) {
+        await this.handleEmbyApi(req, res, method, pathname, q, auth);
+        return;
+      }
+
+      // ---- 已登录用户才可访问的静态资源 ----
       if (method === 'GET' && Res.isStaticPath(pathname)) {
         await Res.serveStatic(req, res, pathname, this.webDir);
         return;
       }
 
-      // 鉴权：管理/统计自行校验；静态资源与健康检查免鉴权
-      if (!EXEMPT.has(pathname) && !pathname.startsWith('/admin')
-          && pathname !== '/stats') {
-        let key = header(req, 'x-api-key');
-        if (key === null || key === '') key = q.api_key !== undefined ? q.api_key : '';
-        if (!this.keys.isValid(key)) {
-          this.stats.authFail++;
-          Res.fail(req, res, 401, '缺少或无效的 api_key'
-            + '（请在客户端配置本地链路密钥；首次访问可先请求 /api-key）');
-          return;
-        }
-        if (!this.rateLimit(key)) {
+      // 旧数据接口限流（按账号，保持与原 api_key 限流同量级）
+      if (!pathname.startsWith('/admin') && pathname !== '/stats' && pathname !== '/api-key') {
+        if (!this.rateLimit('u:' + user.id)) {
           Res.fail(req, res, 429, '超过限流 ' + this.ratePerMin + '/分钟');
           return;
         }
-        this.stats.requests++;
       }
-
+      this.stats.requests++;
       await this.route(req, res, method, pathname, q);
 
     } catch (e) {
@@ -244,7 +354,11 @@ class Server {
         if (e.diagnostic !== null && e.diagnostic !== undefined) m.response = e.diagnostic;
         if (e.modelShape !== null && e.modelShape !== undefined) m.model_shape = e.modelShape;
       }
-      Res.json(req, res, isAuth ? 401 : 502, m);
+      if (e && e.code) m.code = String(e.code);
+      let status = 502;
+      if (isAuth) status = 401;
+      else if (e instanceof Users.AuthError || e instanceof EmbyError) status = Number(e.status) || 400;
+      Res.json(req, res, status, m);
     }
   }
 
@@ -290,6 +404,249 @@ class Server {
     let tok = header(req, 'x-admin-token');
     if (tok === null || tok === '') tok = q.admin_token !== undefined ? q.admin_token : '';
     return tok !== '' && tok === this._adminToken;
+  }
+
+  // ==================== 账号体系 / Emby 联动 ====================
+
+  /** 返回 webDir 下的独立内联页面（登录、强制改密、账号管理、Emby 管理）。 */
+  async servePage(res, filename) {
+    try {
+      const data = fs.readFileSync(path.join(this.webDir, filename));
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Content-Length': data.length,
+      });
+      res.end(data);
+    } catch (e) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('page not found');
+    }
+  }
+
+  /** /api/auth/*：登录、当前用户、退出、首次强制改密。 */
+  async handleAuthApi(req, res, method, pathname, q, auth) {
+    if (pathname === '/api/auth/login' && method === 'POST') {
+      const payload = await readJson(req);
+      const username = String(payload.username === undefined || payload.username === null ? '' : payload.username).trim();
+      const password = String(payload.password === undefined || payload.password === null ? '' : payload.password);
+      if (username === '' || password === '') {
+        Res.fail(req, res, 400, '请输入用户名和密码');
+        return;
+      }
+      const limitKey = Auth.clientIp(req) + '|' + username.toLowerCase();
+      const lim = this.loginLimiter.check(limitKey);
+      if (lim.blocked) {
+        res.setHeader('Retry-After', String(lim.retryAfterSec));
+        Res.fail(req, res, 429, '登录失败次数过多，请 ' + lim.retryAfterSec + ' 秒后再试');
+        return;
+      }
+      const u = this.users.authenticate(username, password);
+      if (!u) {
+        this.loginLimiter.fail(limitKey);
+        this.stats.authFail++;
+        Res.fail(req, res, 401, '用户名或密码错误');
+        return;
+      }
+      this.loginLimiter.reset(limitKey);
+      const s = this.sessions.create(u.id);
+      res.setHeader('Set-Cookie', Auth.buildSessionCookie(s.token, Math.floor(s.ttl_ms / 1000), req));
+      Res.json(req, res, 200, {
+        ok: true,
+        token: s.token,
+        expires_at: s.expires_at,
+        user: publicUser(u),
+        must_reset_credentials: u.must_reset === true,
+      });
+      return;
+    }
+
+    if (!auth) {
+      Res.fail(req, res, 401, '未登录或会话已过期', 'code', 'UNAUTHENTICATED');
+      return;
+    }
+    const user = auth.user;
+
+    if (pathname === '/api/auth/me' && method === 'GET') {
+      Res.json(req, res, 200, {
+        ok: true,
+        user: publicUser(user),
+        must_reset_credentials: user.must_reset === true,
+      });
+      return;
+    }
+
+    if (pathname === '/api/auth/logout' && method === 'POST') {
+      this.sessions.revoke(auth.token);
+      res.setHeader('Set-Cookie', Auth.clearSessionCookie(req));
+      Res.json(req, res, 200, { ok: true });
+      return;
+    }
+
+    if (pathname === '/api/auth/credentials' && method === 'POST') {
+      const payload = await readJson(req);
+      const nextName = payload.username !== undefined ? payload.username : payload.new_username;
+      const nextPw = payload.password !== undefined ? payload.password : payload.new_password;
+      const updated = this.users.changeCredentials(user.id, nextName, nextPw);
+      // 其他设备上的旧会话全部失效，当前会话保留
+      this.sessions.revokeUser(user.id, auth.session.token_hash);
+      Log.info(`账号已重置默认凭据：${updated.username}（${updated.role}）`);
+      Res.json(req, res, 200, {
+        ok: true,
+        user: publicUser(updated),
+        must_reset_credentials: false,
+      });
+      return;
+    }
+
+    Res.fail(req, res, 404, '接口不存在');
+  }
+
+  /** /api/admin/users*：管理员账号管理。 */
+  async handleAdminUsersApi(req, res, method, pathname, q, auth) {
+    if (!auth || auth.user.role !== 'admin') {
+      Res.fail(req, res, 403, '需要管理员权限');
+      return;
+    }
+    const actor = auth.user;
+    if (pathname === '/api/admin/users') {
+      if (method === 'GET') {
+        Res.json(req, res, 200, { ok: true, users: this.users.list(q.q !== undefined ? q.q : '') });
+        return;
+      }
+      if (method === 'POST') {
+        const p = await readJson(req);
+        const u = this.users.create({
+          username: p.username,
+          password: p.password,
+          role: p.role === undefined ? 'user' : p.role,
+        });
+        Log.info(`管理员 ${actor.username} 创建账号 ${u.username}（${u.role}）`);
+        Res.json(req, res, 200, { ok: true, user: u });
+        return;
+      }
+      Res.fail(req, res, 405, '请用 GET 或 POST');
+      return;
+    }
+    const m = /^\/api\/admin\/users\/([a-f0-9]{6,24})$/.exec(pathname);
+    if (!m) { Res.fail(req, res, 404, '接口不存在'); return; }
+    const id = m[1];
+    if (method === 'PATCH') {
+      const p = await readJson(req);
+      const patch = {};
+      if (p.role !== undefined) patch.role = p.role;
+      if (p.enabled !== undefined) patch.enabled = p.enabled !== false;
+      if (p.username !== undefined) patch.username = p.username;
+      if (p.password !== undefined && p.password !== null && p.password !== '') patch.password = p.password;
+      const updated = this.users.update(id, patch, { actorId: actor.id });
+      if (patch.password !== undefined) {
+        this.sessions.revokeUser(id, id === actor.id ? auth.session.token_hash : null);
+      }
+      Log.info(`管理员 ${actor.username} 修改账号 ${updated.username}（role=${updated.role}, enabled=${updated.enabled}）`);
+      Res.json(req, res, 200, { ok: true, user: updated });
+      return;
+    }
+    if (method === 'DELETE') {
+      const r = this.users.delete(id, { actorId: actor.id });
+      this.sessions.revokeUser(id);
+      Log.info(`管理员 ${actor.username} 删除账号 ${r.username}`);
+      Res.json(req, res, 200, { ok: true, ...r });
+      return;
+    }
+    Res.fail(req, res, 405, '请用 PATCH 或 DELETE');
+  }
+
+  /** /api/emby/*：管理员专属的 Emby 入库与队列管理。 */
+  async handleEmbyApi(req, res, method, pathname, q, auth) {
+    if (!auth || auth.user.role !== 'admin') {
+      Res.fail(req, res, 403, '需要管理员权限');
+      return;
+    }
+    const ctx = { baseUrl: reqOrigin(req), createdBy: auth.user.username };
+
+    if (pathname === '/api/emby/status' && method === 'GET') {
+      const sid = q.series_id !== undefined && q.series_id !== null ? String(q.series_id) : '';
+      const st = this.emby.status(sid);
+      Res.json(req, res, 200, Object.assign({ ok: true }, st));
+      return;
+    }
+    if (pathname === '/api/emby/add' && method === 'POST') {
+      const p = await readJson(req);
+      const r = this.emby.enqueueAdd(p.series_id, ctx);
+      Res.json(req, res, 200, Object.assign({ ok: true }, r));
+      return;
+    }
+    if (pathname === '/api/emby/sync' && method === 'POST') {
+      const p = await readJson(req);
+      if (p.series_id !== undefined && p.series_id !== null && String(p.series_id) !== '') {
+        const r = this.emby.enqueueSync(p.series_id, ctx);
+        Res.json(req, res, 200, Object.assign({ ok: true }, r));
+        return;
+      }
+      const r = this.emby.enqueueSyncAll(p.force !== false, ctx);
+      Res.json(req, res, 200, Object.assign({ ok: true }, r));
+      return;
+    }
+    let m = /^\/api\/emby\/tasks\/([a-f0-9]{6,24})\/retry$/.exec(pathname);
+    if (m && method === 'POST') {
+      const r = this.emby.retryTask(m[1], ctx);
+      Res.json(req, res, 200, Object.assign({ ok: true }, r));
+      return;
+    }
+    m = /^\/api\/emby\/series\/(\d{1,30})$/.exec(pathname);
+    if (m && method === 'DELETE') {
+      const del = q.delete === '1' || q.delete === 'true';
+      const r = this.emby.enqueueRemove(m[1], del, ctx);
+      Res.json(req, res, 200, Object.assign({ ok: true }, r));
+      return;
+    }
+    Res.fail(req, res, 404, '接口不存在');
+  }
+
+  /**
+   * /v/<token>/<vid>.mp4：给 Emby 的免 Cookie 播放路由（令牌在路径中）。
+   * GET 复用 /stream 的解密与 Range 逻辑；HEAD 只查直链信息，不触发整集解密。
+   */
+  async handleEmbyStream(req, res, token, vid, isHead) {
+    if (!this.emby.validateStreamToken(token)) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('not found');
+      return;
+    }
+    if (isHead) {
+      const info = await urlInfo(vid);
+      if (!info || (info.url === undefined && info.codec !== 'bytevc2')) {
+        Res.fail(req, res, 502, '无法获取该集信息');
+        return;
+      }
+      // 不返回 Content-Length：有价值但非关键，真实长度由 GET 的 Content-Range 给出
+      const headers = {
+        'Content-Type': 'video/mp4',
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'no-store',
+        'X-Hongguo-Codec': String(info.codec || ''),
+        'X-Hongguo-Playable': String(info.playable !== false),
+        'X-Hongguo-Definition': String(info.definition || ''),
+      };
+      res.writeHead(200, headers);
+      res.end();
+      return;
+    }
+    let file;
+    try {
+      file = await Stream.ensureDecrypted(vid, this.emby.quality);
+    } catch (e) {
+      const code = e && e.code ? String(e.code) : '';
+      const detail = e && e.message ? e.message : String(e);
+      this.emby.logPlayError(vid, code === 'BVC2_ONLY' ? 415 : 502, detail, code);
+      if (code === 'BVC2_ONLY') {
+        Res.fail(req, res, 415, detail, 'code', 'BVC2_ONLY');
+      } else {
+        Res.fail(req, res, 502, detail, 'code', code || 'EMBY_STREAM_FAILED');
+      }
+      return;
+    }
+    await Res.streamFile(req, res, file, vid, vid + '.mp4');
   }
 
   // ==================== 路由分发 ====================

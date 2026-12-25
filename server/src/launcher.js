@@ -87,6 +87,7 @@ async function main(args = process.argv.slice(2)) {
   const server = new Server();
   const boot = server.ensureBootstrap();
   if (boot !== null && boot !== undefined) Log.info('已签发本地链路密钥   ' + boot);
+  Log.info('登录入口         /login（首次部署默认管理员 admin / admin，登录后强制重新设置账号密码）');
   // 管理口令只在首次自动生成时输出：此时已写入 apikeys.json，
   // 重启沿用同一口令，不再重复打扰；环境变量显式设置时同样不输出。
   if (server.adminTokenFresh()) {

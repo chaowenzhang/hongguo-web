@@ -155,6 +155,11 @@ vite.config.ts.timestamp-*
 # content-config.json 是入库的模板配置）。设备标识（device_id）与链路
 # 密钥同存于 apikeys.json，均为本机长期状态
 /server/config/apikeys.json
+/server/config/users.json
+/server/config/sessions.json
+/server/config/emby.json
+# Emby 媒体库生成目录（默认 /library，裸机运行时若落在仓库根下不入库）
+/library/
 
 # ---------- Node 后端 ----------
 # Node 后端是纯 JS 源码，直接 node 运行，没有编译产物需要忽略。
