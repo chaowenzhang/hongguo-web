@@ -14,6 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const Client = require('./client');
 const Library = require('./emby-library');
+const SeasonUtil = require('../util/season');
 const Log = require('../util/log');
 
 const STATE_FILE = path.join('server', 'config', 'emby.json');
@@ -56,6 +57,7 @@ class EmbyService {
     this.embyApiKey = (process.env.EMBY_API_KEY || '').trim();
 
     this.state = {
+      schema_version: 2,
       token: '',
       tracked: {},
       tasks: [],
@@ -64,6 +66,7 @@ class EmbyService {
       last_sync_at: '',
       last_emby_notify: null,
     };
+    this._needsMigration = false;
     this._queue = [];
     this._running = false;
     this._currentId = '';
@@ -74,14 +77,28 @@ class EmbyService {
   // ==================== 持久化 ====================
 
   _load() {
+    let loaded = false;
     try {
       if (fs.existsSync(STATE_FILE)) {
         const raw = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
-        if (raw && typeof raw === 'object') Object.assign(this.state, raw);
+        if (raw && typeof raw === 'object') {
+          loaded = true;
+          const rawVer = Number(raw.schema_version) || 0;
+          Object.assign(this.state, raw);
+          if (rawVer < 2) {
+            // 旧版状态（每季一个独立目录）→ 标记需要迁移到「同剧多季合并」结构
+            const hasTracked = !!(raw.tracked && Object.keys(raw.tracked).length);
+            this.state.schema_version = rawVer;
+            this._needsMigration = hasTracked;
+          } else {
+            this.state.schema_version = 2;
+          }
+        }
       }
     } catch (e) {
       Log.warn('读取 Emby 状态失败，使用空状态: ' + (e && e.message ? e.message : e));
     }
+    if (!loaded) this.state.schema_version = 2;
     if (!this.state.tracked || typeof this.state.tracked !== 'object' || Array.isArray(this.state.tracked)) this.state.tracked = {};
     if (!Array.isArray(this.state.tasks)) this.state.tasks = [];
     if (!Array.isArray(this.state.recent_play_errors)) this.state.recent_play_errors = [];
@@ -155,6 +172,10 @@ class EmbyService {
       added_by: e.added_by || '',
       categories: e.categories || [],
       abstract: e.abstract || '',
+      group_id: e.group_id || '',
+      base_title: e.base_title || '',
+      season: Number(e.season) || 1,
+      copyright: e.copyright || '',
     };
   }
 
@@ -163,6 +184,7 @@ class EmbyService {
     return {
       series_id: String(sid),
       title,
+      original_title: title,
       folder: (Library.sanitizeName(title, 60) || String(sid)) + ' [' + sid + ']',
       file_base: Library.sanitizeName(title, 40) || String(sid),
       status: (meta && meta.status) || '',
@@ -174,6 +196,171 @@ class EmbyService {
       categories: [],
       abstract: '',
       cover: '',
+      copyright: (meta && meta.copyright) || '',
+      group_id: '',
+      base_title: title,
+      season: 1,
+    };
+  }
+
+  /**
+   * 分集详情接口通常不返回制作方(copyright)，从搜索结果里按 series_id 反查。
+   * copyright 用来区分「同名但不同制作方」的剧，避免被误合并成同一部剧。
+   */
+  async _lookupCopyright(sid, title) {
+    const queries = [];
+    const t = String(title || '').trim();
+    if (t) queries.push(t);
+    try {
+      const parsed = SeasonUtil.parseSeason(t);
+      const base = String(parsed.base || '').trim();
+      if (base && base !== t) queries.push(base);
+    } catch (e) { /* ignore */ }
+    for (const q of queries) {
+      try {
+        const rs = await Client.search(q, 20);
+        for (const r of rs) {
+          if (String(r && r.series_id) === String(sid)) {
+            const cp = String((r && r.copyright) || '').trim();
+            if (cp) return cp;
+          }
+        }
+      } catch (e) {
+        Log.warn('反查制作方失败 (' + sid + ' / ' + q + ')：' + (e && e.message ? e.message : e));
+      }
+    }
+    return '';
+  }
+
+  /**
+   * 解析一部剧所属的「同剧季组」：按基础名 + 制作方(copyright) 分组，
+   * 季号与基础名来自上游 /seasons 逻辑（parseSeason + 关联搜索）。
+   */
+  async _resolveGroup(sid, detail, entry) {
+    const meta = (detail && detail.meta) || {};
+    const title = String(meta.title || entry.title || sid).trim();
+    let copyright = String(meta.copyright || entry.copyright || '').trim();
+    if (!copyright) {
+      copyright = await this._lookupCopyright(sid, title);
+      if (copyright) entry.copyright = copyright;
+    }
+    let grp = null;
+    try {
+      grp = await Client.findOtherSeasons(sid, title, copyright, false);
+    } catch (e) {
+      Log.warn('查询关联季失败（按单季处理）(' + sid + ')：' + (e && e.message ? e.message : e));
+    }
+    // 统一做 NFKC 规范化：不同季的剧名标点（全角/半角逗号等）会不一致，
+    // 否则同组会算出两个只差标点的目录名。
+    const baseTitle = (String((grp && grp.base_title) || title || sid).normalize('NFKC')
+      .replace(/\s+/g, ' ').trim()) || String(sid);
+    let season = Number(grp && grp.season);
+    if (!Number.isFinite(season) || season < 1 || season > 99) season = 1;
+    season = Math.trunc(season);
+    const norm = SeasonUtil.normalizeTitle(baseTitle);
+    let groupKey = crypto.createHash('sha1').update(norm + '|' + copyright).digest('hex').slice(0, 8);
+    // 同制作方同名且同季号的异常重复：单独成组，避免两个季互相覆盖同名文件
+    const conflict = Object.values(this.state.tracked).some((e) => e.series_id !== String(sid)
+      && e.group_id === 'grp-' + groupKey && Number(e.season) === season);
+    if (conflict) {
+      groupKey = crypto.createHash('sha1').update(norm + '|' + copyright + '|' + String(sid)).digest('hex').slice(0, 8);
+    }
+    return {
+      baseTitle,
+      season,
+      copyright,
+      groupId: 'grp-' + groupKey,
+      folder: (Library.sanitizeName(baseTitle, 60) || String(sid)) + ' [grp-' + groupKey + ']',
+      fileBase: Library.sanitizeName(baseTitle, 40) || String(sid),
+    };
+  }
+
+  /** 旧目录（每季一个独立剧目录）迁移到同剧目录后清理；仍被其它条目引用则保留。 */
+  _removeOldFolder(oldFolder, newFolder) {
+    if (!oldFolder || oldFolder === newFolder) return;
+    for (const e of Object.values(this.state.tracked)) {
+      if (e.folder === oldFolder) return;
+    }
+    const dir = path.join(this.libraryDir, oldFolder);
+    const rel = path.relative(this.libraryDir, dir);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return;
+    try {
+      if (fs.existsSync(dir)) {
+        fs.rmSync(dir, { recursive: true, force: true });
+        Log.info('已清理旧 Emby 目录：' + oldFolder);
+      }
+    } catch (e) {
+      Log.warn('清理旧 Emby 目录失败 ' + oldFolder + '：' + (e && e.message ? e.message : e));
+    }
+  }
+
+  /** 给「加入 Emby」弹窗用：列出当前剧所属的同剧所有季（含季号与是否已入库）。 */
+  async seasonsFor(sid) {
+    const id = String(sid || '').trim();
+    if (!/^\d{1,30}$/.test(id)) throw new EmbyError(400, 'series_id 必须是数字');
+    const entry = this.state.tracked[id] || null;
+    let detail = null;
+    let title = entry ? (entry.title || '') : '';
+    let copyright = entry ? (entry.copyright || '') : '';
+    if (!entry || !copyright) {
+      try {
+        detail = await Client.getEpisodes(id);
+        const meta = (detail && detail.meta) || {};
+        if (!title) title = meta.title || '';
+        if (!copyright) copyright = meta.copyright || '';
+      } catch (e) {
+        if (!entry) throw e;
+      }
+    }
+    if (!copyright) {
+      copyright = await this._lookupCopyright(id, title);
+      if (copyright && entry && !entry.copyright) { entry.copyright = copyright; this._save(); }
+    }
+    const grp = await Client.findOtherSeasons(id, title, copyright, false);
+    const curSeason = Math.max(1, Math.trunc(Number(grp && grp.season) || 1));
+    const baseTitle = (String((grp && grp.base_title) || title || id).normalize('NFKC')
+      .replace(/\s+/g, ' ').trim()) || String(id);
+    const baseNorm = SeasonUtil.normalizeTitle(baseTitle);
+    let curCount = entry ? Number(entry.episode_count) || 0 : 0;
+    if (detail) {
+      curCount = (detail.episodes || []).length || curCount
+        || Number((detail.meta || {}).episode_cnt) || 0;
+    }
+    const list = [{
+      series_id: id,
+      title,
+      season: curSeason,
+      episode_cnt: curCount,
+      copyright: copyright || (grp && grp.copyright) || '',
+      cover: entry ? (entry.cover || '') : String(((detail || {}).meta || {}).cover || ''),
+      current: true,
+      tracked: !!entry,
+    }];
+    for (const s of ((grp && grp.seasons) || [])) {
+      const rid = String(s.series_id || '');
+      if (!rid || rid === id || list.some((x) => x.series_id === rid)) continue;
+      // 只保留同一基础名的季（copyright 为空时 findOtherSeasons 不筛制作方，
+      // 相似前缀的其他剧会被混进来，这里再用基础名归一化严格过滤一次）
+      const sBase = String((SeasonUtil.parseSeason(s.title || '').base) || s.title || '');
+      if (SeasonUtil.normalizeTitle(sBase) !== baseNorm) continue;
+      list.push({
+        series_id: rid,
+        title: s.title || '',
+        season: Math.max(1, Math.trunc(Number(s.season) || 1)),
+        episode_cnt: Number(s.episode_cnt) || 0,
+        copyright: s.copyright || copyright || (grp && grp.copyright) || '',
+        cover: s.cover || '',
+        current: false,
+        tracked: !!this.state.tracked[rid],
+      });
+    }
+    list.sort((a, b) => a.season - b.season || (b.current ? 1 : 0) - (a.current ? 1 : 0));
+    return {
+      series_id: id,
+      base_title: baseTitle,
+      copyright: (grp && grp.copyright) || copyright || '',
+      season: curSeason,
+      seasons: list,
     };
   }
 
@@ -263,6 +450,15 @@ class EmbyService {
   async _syncDetail(entry, task, res, prefetchedDetail) {
     const detail = prefetchedDetail || await Client.getEpisodes(entry.series_id);
     const streamBase = this._pickStreamBase(res && res.baseUrl);
+    const oldFolder = entry.folder || '';
+    // 计算同剧分组：基础名 + 制作方 → 同一剧目录；上游 /seasons 给出季号
+    const group = await this._resolveGroup(entry.series_id, detail, entry);
+    entry.group_id = group.groupId;
+    entry.base_title = group.baseTitle;
+    entry.season = group.season;
+    entry.copyright = group.copyright;
+    entry.folder = group.folder;
+    entry.file_base = group.fileBase;
     task.title = entry.title || task.title;
     const onProgress = (p) => {
       task.progress = { total: p.total, done: p.done, written: p.written };
@@ -279,6 +475,9 @@ class EmbyService {
     this.state.last_sync_at = entry.last_sync_at;
     task.progress.total = entry.episode_count;
     task.progress.done = entry.episode_count;
+    this._save();
+    // 从旧的「每季独立目录」迁移到同剧目录后，清理旧目录
+    this._removeOldFolder(oldFolder, entry.folder);
     return writes;
   }
 
@@ -507,7 +706,25 @@ class EmbyService {
     return out;
   }
 
-  // ==================== 定时同步 ====================
+  // ==================== 定时同步 / 旧数据迁移 ====================
+
+  /** 1.5.0 旧状态（每季独立目录）→ 多季合并结构的自动整理（只触发一次）。 */
+  scheduleMigrationIfNeeded() {
+    if (!this._needsMigration) return;
+    this._needsMigration = false;
+    this.state.schema_version = 2;
+    this._save();
+    if (Object.keys(this.state.tracked).length === 0) return;
+    Log.info('检测到旧版 Emby 入库记录：5 秒后自动按「同剧多季合并」重新整理媒体库…');
+    const timer = setTimeout(() => {
+      try {
+        if (!this._activeTask('sync_all')) this.enqueueSyncAll(true, { createdBy: 'migrate' });
+      } catch (e) {
+        Log.warn('自动整理旧入库记录入队失败: ' + (e && e.message ? e.message : e));
+      }
+    }, 5000);
+    if (timer.unref) timer.unref();
+  }
 
   startPeriodic() {
     if (this._timer) return;

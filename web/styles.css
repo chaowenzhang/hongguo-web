@@ -1030,6 +1030,7 @@ body {
 /* ---------- 播放器底部左侧：集数按钮 + 下载按钮 ---------- */
 .foot-left {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -1683,8 +1684,8 @@ body.native .info-pop{z-index:60;}
   .fp-top { flex-wrap: wrap; row-gap: 6px; padding-top: 6px; padding-bottom: 6px; }
   .fp-headbtns { flex-basis: 100%; order: 3; justify-content: flex-start; }
   .fp-top .info-btn { padding: 3px 9px; font-size: 12px; }
-  .fp-row { gap: 8px; }
-  .fp-btn { padding: 6px 10px; font-size: 14px; }
+  .fp-row { gap: 6px; }
+  .fp-btn { min-height: 38px; padding: 7px 11px; font-size: 14px; }
   .fp-time { font-size: 11px; }
   .fp-big { width: 56px; height: 56px; margin: -28px 0 0 -28px; font-size: 24px; }
 
@@ -1863,37 +1864,40 @@ body.native .info-pop{z-index:60;}
     aspect-ratio: auto;
   }
 
-  /* 底部控件：集数/下载与连播同一行，播放状态单独一行 */
+  /* 底部控件：第一行 选集/下载/加入 Emby 三个大按钮等宽铺满，第二行 状态 + 连播
+     （按钮原来挤在一行且只有 38px 高，手机上太小；现在给足触控区，换行不再挤） */
   #player .player-foot {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      "eps next"
-      "status status";
-    gap: 8px 10px;
-    margin-top: 10px;
-    padding: 0 12px calc(10px + var(--safe-b));
+      "eps eps"
+      "status next";
+    gap: 10px 10px;
+    margin-top: 8px;
+    padding: 0 12px calc(12px + var(--safe-b));
   }
-  #player .foot-left { grid-area: eps; }
-  #player .pStatus-wrap { grid-area: status; }
-  #player #autoNextBtn { grid-area: next; }
-  #player .ep-btn,
-  #player #autoNextBtn {
-    min-height: 38px;
-    padding-top: 0;
-    padding-bottom: 0;
-    font-size: 13px;
+  #player .foot-left { grid-area: eps; width: 100%; gap: 8px; flex-wrap: nowrap; }
+  #player .foot-left .ep-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 10px;
+    font-size: 14px;
+    border-radius: 12px;
   }
-  #player .player-foot #pStatus { font-size: 12px; }
+  #player .pStatus-wrap { grid-area: status; justify-content: flex-start; }
+  #player #autoNextBtn { grid-area: next; min-height: 40px; padding: 0 16px; font-size: 13.5px; }
+  #player .player-foot #pStatus { font-size: 13px; text-align: left; }
   #player .retry-btn { padding-top: 7px; padding-bottom: 7px; }
 
   /* 制作方/简介气泡：贴着按钮定位在窄屏上容易顶出屏幕，改成整块可读区域 */
   .info-pop,
   #pMakerPop { width: calc(100vw - 24px); max-height: 45vh; max-height: 45dvh; }
 
-  /* 提示条：手机播放器的底部控件约 92px 高，默认的 74px 会压到状态行上。
+  /* 提示条：手机播放器底部控件加高到约 116px 后，toast 相应抬高避免压到状态行。
      用兄弟选择器只在播放器打开时抬高，其它弹层不受影响
      （#player 在 index.html 中位于 #toast 之前）。 */
-  #player:not([hidden]) ~ #toast { bottom: calc(96px + var(--safe-b)); }
+  #player:not([hidden]) ~ #toast { bottom: calc(132px + var(--safe-b)); }
 
   /* ---------- 选集 / 下载 / 其他季：底部抽屉 ----------
      手机上贴着「第 N 集」按钮向上展开的小卡片离拇指太远、也太窄，

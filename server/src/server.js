@@ -147,6 +147,7 @@ class Server {
     this.loginLimiter = new Auth.LoginLimiter();
     this.emby = new EmbyService();
     this.emby.startPeriodic();
+    this.emby.scheduleMigrationIfNeeded();
   }
 
   /** 管理口令。 */
@@ -564,6 +565,13 @@ class Server {
     }
     const ctx = { baseUrl: reqOrigin(req), createdBy: auth.user.username };
 
+    if (pathname === '/api/emby/seasons' && method === 'GET') {
+      const sid = q.series_id !== undefined && q.series_id !== null ? String(q.series_id) : '';
+      if (sid === '') { Res.fail(req, res, 400, '缺少 series_id'); return; }
+      const r = await this.emby.seasonsFor(sid);
+      Res.json(req, res, 200, Object.assign({ ok: true }, r));
+      return;
+    }
     if (pathname === '/api/emby/status' && method === 'GET') {
       const sid = q.series_id !== undefined && q.series_id !== null ? String(q.series_id) : '';
       const st = this.emby.status(sid);
@@ -572,8 +580,25 @@ class Server {
     }
     if (pathname === '/api/emby/add' && method === 'POST') {
       const p = await readJson(req);
-      const r = this.emby.enqueueAdd(p.series_id, ctx);
-      Res.json(req, res, 200, Object.assign({ ok: true }, r));
+      let ids = Array.isArray(p.season_ids) && p.season_ids.length > 0 ? p.season_ids : [p.series_id];
+      ids = [...new Set(ids.map((x) => String(x === undefined || x === null ? '' : x).trim()).filter((x) => x !== ''))];
+      if (ids.length === 0) { Res.fail(req, res, 400, '缺少 series_id'); return; }
+      for (const id of ids) {
+        if (!/^\d{1,30}$/.test(id)) { Res.fail(req, res, 400, 'series_id / season_ids 必须是数字'); return; }
+      }
+      const results = [];
+      for (const id of ids) {
+        if (this.emby.state.tracked[id]) {
+          const r = this.emby.enqueueSync(id, ctx);
+          results.push(Object.assign({ series_id: id, action: 'sync' }, r));
+        } else {
+          const r = this.emby.enqueueAdd(id, ctx);
+          results.push(Object.assign({ series_id: id, action: 'add' }, r));
+        }
+      }
+      const tasks = results.map((r) => r.task).filter(Boolean);
+      Log.info(`管理员 ${ctx.createdBy} 提交 Emby 入库：${ids.length} 季（${ids.join(',')}）`);
+      Res.json(req, res, 200, { ok: true, series_ids: ids, results, task: tasks[0] || null, tasks });
       return;
     }
     if (pathname === '/api/emby/sync' && method === 'POST') {

@@ -35,19 +35,24 @@
 | POST | `/api/admin/users` | 创建账号 `{username,password,role:'user'|'admin'}`（管理员） |
 | PATCH | `/api/admin/users/:id` | 修改角色/启用状态/用户名/重置密码（管理员；保护最后一个管理员、不能禁用/删除自己） |
 | DELETE | `/api/admin/users/:id` | 删除账号（管理员） |
+| GET | `/api/emby/seasons?series_id=` | 列出该剧所属的同剧所有季（季号/集数/是否已入库），按基础名 + 制作方(copyright) 归组；给「加入 Emby」弹窗勾选用（管理员） |
 | GET | `/api/emby/status?series_id=` | Emby 配置摘要、已入库列表、同步任务队列、播放失败记录；带 `series_id` 时附带该剧的入库/任务状态（管理员） |
-| POST | `/api/emby/add` | `{series_id}` 入队「整部剧入库」（管理员） |
-| POST | `/api/emby/sync` | `{series_id}` 同步单剧；不带 `series_id` 时 `{force:true|false}` 全部同步/只检查未完结（管理员） |
+| POST | `/api/emby/add` | `{series_id, season_ids?}`：`season_ids` 为要入库/同步的季列表（默认前端全部勾选）；未入库的入队 add、已入库的入队 sync；同剧各季写入同一剧目录的 `Season 0N/`（管理员） |
+| POST | `/api/emby/sync` | `{series_id}` 同步单季；不带 `series_id` 时 `{force:true|false}` 全部同步/只检查未完结（管理员） |
 | POST | `/api/emby/tasks/:id/retry` | 重试失败任务（管理员） |
 | DELETE | `/api/emby/series/:id?delete=1` | 移除已入库的剧，`delete=1` 同时删除库文件（管理员） |
 
 ## Emby 联动
 
-- 管理员在任意短剧播放页点「下载」旁边的 **「加入 Emby」**（无剧集上下文的单集播放不显示），提交整部剧的入库任务。
-- 服务端后台以单并发队列顺序执行任务（排队/进行中/完成/失败、分集进度、失败重试），在 **`/emby`**（顶栏 📺）查看管理。
+- 管理员在任意短剧播放页点「下载」旁边的 **「加入 Emby」**（无剧集上下文的单集播放不显示）。
+  - 单季剧未入库：直接提交入库；单季剧已入库：确认后重新同步。
+  - **多季剧：弹出季选择弹窗，列出同剧所有季（按基础名 + 制作方归组），默认全部勾选**；可全选/取消全选/单独勾选，提交后所选季进入同步队列。
+- **多季合并**：同一部剧（基础名归一化 + 制作方 copyright 相同）的所有季写入同一个 Emby 剧目录，按 `Season 01/`、`Season 02/`… 分季；Emby 里显示为一部剧的多个季，而不是多部独立剧。之后再加入其它季会自动并进同剧目录。分集详情拿不到制作方时，会从搜索结果按 `series_id` 反查 `copyright`，避免同名不同制作方的剧被误合并；同组同季号异常重复时自动拆成独立目录避免互相覆盖。
+- 服务端后台以单并发队列顺序执行任务（排队/进行中/完成/失败、分集进度、失败重试），在 **`/emby`**（顶栏 📺）查看管理；已入库列表按「剧」聚合展示各季，支持单季同步/移除。
 - 入库会生成 Emby「电视剧」库可识别的本地文件：
-  - `library/<剧名> [<series_id>]/tvshow.nfo`、`poster.jpg`
-  - `library/<剧名> [<series_id>]/Season 01/<剧名> - S01E001.strm` + 同名 `.nfo`（每集）
+  - `library/<基础名> [grp-<hash>]/tvshow.nfo`、`poster.jpg`（同剧共用一个剧目录）
+  - `library/<基础名> [grp-<hash>]/Season 0N/<基础名> - S0NE001.strm` + 同名 `.nfo`（每集，S01E001 / S02E001…）
+- 旧版（1.5.0 及之前，每季独立目录）的已入库状态：启动后检测到缺少新结构字段会自动延迟几秒入队一次「全部强制同步（发起人 migrate）」，把旧目录按多季分组重建后清理旧目录，并触发 Emby 刷新；只迁移一次。也可以随时在 `/emby` 点「全部强制同步」手动整理。
 - `.strm` 内容为 `<EMBY_STREAM_BASE_URL>/v/<token>/<vid>.mp4`。该路由**免 Cookie**、令牌在路径中、支持 GET/HEAD 与 Range 206；HEAD 只调用 `/video_url` 不触发整集解密。
 - 定时同步：默认每 360 分钟检查一次「已入库且未完结」的剧；已完结的自动跳过；可用 `EMBY_SYNC_INTERVAL_MIN=0` 关闭，只保留手动同步。
 - 配置了 `EMBY_URL` + `EMBY_API_KEY` 时，入库/同步/移除有文件变化会调用 `POST /Library/Refresh`（`X-Emby-Token`）通知 Emby 扫描。

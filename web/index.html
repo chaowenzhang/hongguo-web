@@ -298,6 +298,25 @@
 </div>
 
 <div id="toast" class="toast" hidden></div>
+<!-- 加入 Emby：多季勾选弹层（默认全选；仅管理员可见，单季未入库时走快捷确认） -->
+<div id="embyModal" class="modal emby-pick" hidden>
+  <div class="modal-card narrow">
+    <div class="modal-head">
+      <div>
+        <h3>加入 Emby</h3>
+        <p class="muted" id="embyModalSub">选择要加入的季（默认全部勾选）</p>
+      </div>
+      <button id="embyClose" class="icon-btn" title="关闭">✕</button>
+    </div>
+    <div class="emby-season-list" id="embySeasonList"></div>
+    <div class="emby-modal-foot">
+      <label class="emby-all"><input type="checkbox" id="embySelectAll" checked> 全选</label>
+      <button id="embyCancel" class="btn" type="button">取消</button>
+      <button id="embyConfirm" class="btn primary" type="button">加入 Emby</button>
+    </div>
+  </div>
+</div>
+
 <script src="native-player.js"></script>
 <script src="app.js"></script>
 </body>

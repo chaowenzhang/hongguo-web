@@ -29,6 +29,17 @@
   .kv dt { color: var(--muted); }
   .kv dd { margin: 0; word-break: break-all; }
   .check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+  .show-group { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
+  .show-head { padding: 12px 14px; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.02); }
+  .show-title { font-weight: 600; font-size: 15px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .show-head .meta { color: var(--muted); font-size: 12px; margin-top: 4px; word-break: break-all; }
+  .season-row { padding: 11px 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; border-top: 1px solid rgba(255,255,255,.04); }
+  .season-row:first-child { border-top: none; }
+  .season-row .s-main { flex: 1; min-width: 220px; }
+  .season-row .s-name { font-weight: 600; font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .season-row .meta { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  .season-row .err { color: var(--err); font-size: 12.5px; margin-top: 4px; word-break: break-all; }
+  .season-row .acts { display: flex; gap: 8px; flex-wrap: wrap; }
   .item { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .item .main { flex: 1; min-width: 240px; }
   .item .title { font-weight: 600; font-size: 14.5px; }
@@ -135,19 +146,43 @@
 
   function renderTracked(list) {
     var box = $('#trackedList');
-    $('#trackedHint').textContent = list.length ? ('共 ' + list.length + ' 部') : '';
-    if (!list.length) { box.innerHTML = '<div class="empty">还没有已入库的短剧。管理员在任意短剧播放页点「加入 Emby」即可入库整部剧。</div>'; return; }
-    box.innerHTML = list.map(function (t) {
-      var st = t.status === '完结' ? '<span class="tag ok">完结</span>' : (t.status ? '<span class="tag air">' + esc(t.status) + '</span>' : '');
-      var cats = (t.categories || []).slice(0, 4).map(function (c) { return '<span class="tag">' + esc(c) + '</span>'; }).join('');
-      return '<div class="item" data-id="' + esc(t.series_id) + '">'
-        + '<div class="main"><div class="title">' + esc(t.title) + ' <code style="color:#7f8fb0;font-size:11.5px">' + esc(t.series_id) + '</code></div>'
-        + '<div class="meta">' + st + ' ' + (t.episode_count || 0) + ' 集 · 最近同步 ' + esc(fmt(t.last_sync_at)) + ' · 添加人 ' + esc(t.added_by || '—') + (cats ? ' · ' + cats : '') + '</div>'
-        + (t.last_error ? '<div class="err">' + esc(t.last_error) + '</div>' : '')
-        + '</div><div class="acts">'
-        + '<button class="small" data-act="sync" data-id="' + esc(t.series_id) + '">同步</button>'
-        + '<button class="small danger" data-act="remove" data-id="' + esc(t.series_id) + '" data-title="' + esc(t.title) + '">移除</button>'
-        + '</div></div>';
+    if (!list.length) {
+      $('#trackedHint').textContent = '';
+      box.innerHTML = '<div class="empty">还没有已入库的短剧。管理员在任意短剧播放页点「加入 Emby」并勾选季后即可入库（多季自动合并到同一部剧）。</div>';
+      return;
+    }
+    var map = {}, order = [];
+    list.forEach(function (t) {
+      var key = t.folder || t.group_id || t.series_id;
+      if (!map[key]) {
+        map[key] = { title: t.base_title || t.title, folder: t.folder || '', copyright: t.copyright || '', seasons: [] };
+        order.push(key);
+      }
+      map[key].seasons.push(t);
+    });
+    order.forEach(function (k) {
+      map[k].seasons.sort(function (a, b) { return (Number(a.season) || 1) - (Number(b.season) || 1) || String(a.series_id).localeCompare(String(b.series_id)); });
+    });
+    $('#trackedHint').textContent = '共 ' + order.length + ' 部剧 / ' + list.length + ' 季';
+    box.innerHTML = order.map(function (k) {
+      var g = map[k];
+      var seasonsHtml = g.seasons.map(function (t) {
+        var st = t.status === '完结' ? '<span class="tag ok">完结</span>' : (t.status ? '<span class="tag air">' + esc(t.status) + '</span>' : '');
+        var cats = (t.categories || []).slice(0, 4).map(function (c) { return '<span class="tag">' + esc(c) + '</span>'; }).join('');
+        return '<div class="season-row" data-id="' + esc(t.series_id) + '">'
+          + '<div class="s-main"><div class="s-name"><span class="tag run">第 ' + (Number(t.season) || 1) + ' 季</span> ' + esc(t.title) + ' <code style="color:#7f8fb0;font-size:11.5px">' + esc(t.series_id) + '</code></div>'
+          + '<div class="meta">' + st + ' ' + (t.episode_count || 0) + ' 集 · 最近同步 ' + esc(fmt(t.last_sync_at)) + ' · 添加人 ' + esc(t.added_by || '—') + (cats ? ' · ' + cats : '') + '</div>'
+          + (t.last_error ? '<div class="err">' + esc(t.last_error) + '</div>' : '')
+          + '</div><div class="acts">'
+          + '<button class="small" data-act="sync" data-id="' + esc(t.series_id) + '">同步</button>'
+          + '<button class="small danger" data-act="remove" data-id="' + esc(t.series_id) + '" data-title="' + esc(t.title) + '">移除</button>'
+          + '</div></div>';
+      }).join('');
+      return '<div class="show-group">'
+        + '<div class="show-head"><div class="show-title">' + esc(g.title) + ' <span class="tag ok">' + g.seasons.length + ' 季</span>'
+        + (g.copyright ? ' <span class="tag">' + esc(g.copyright) + '</span>' : '') + '</div>'
+        + '<div class="meta">Emby 目录：' + esc(g.folder || '—') + '</div></div>'
+        + '<div class="show-seasons">' + seasonsHtml + '</div></div>';
     }).join('');
   }
 

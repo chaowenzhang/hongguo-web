@@ -41,12 +41,13 @@ function writeIfChanged(file, content) {
   return 1;
 }
 
-function buildShowNfo(meta, sid) {
+function buildShowNfo(meta, groupKey, baseTitle) {
+  const title = baseTitle || meta.title || groupKey;
   const L = [];
   L.push('<?xml version="1.0" encoding="utf-8" standalone="yes"?>');
   L.push('<tvshow>');
-  L.push('  <title>' + xmlEsc(meta.title || sid) + '</title>');
-  L.push('  <originaltitle>' + xmlEsc(meta.title || sid) + '</originaltitle>');
+  L.push('  <title>' + xmlEsc(title) + '</title>');
+  L.push('  <originaltitle>' + xmlEsc(title) + '</originaltitle>');
   if (meta.abstract) {
     L.push('  <plot>' + xmlEsc(meta.abstract) + '</plot>');
     L.push('  <outline>' + xmlEsc(meta.abstract) + '</outline>');
@@ -62,18 +63,18 @@ function buildShowNfo(meta, sid) {
   if (prem) L.push('  <premiered>' + prem + '</premiered>');
   L.push('  <status>' + (meta.status === '完结' ? 'Ended' : 'Continuing') + '</status>');
   L.push('  <lockdata>true</lockdata>');
-  L.push('  <uniqueid type="hongguo" default="true">' + xmlEsc(sid) + '</uniqueid>');
+  L.push('  <uniqueid type="hongguo-group" default="true">' + xmlEsc(groupKey || '') + '</uniqueid>');
   L.push('</tvshow>');
   return L.join('\n') + '\n';
 }
 
-function buildEpisodeNfo(ep, num) {
+function buildEpisodeNfo(ep, seasonNum, num) {
   const title = ep.title ? String(ep.title) : ('第' + num + '集');
   const L = [];
   L.push('<?xml version="1.0" encoding="utf-8" standalone="yes"?>');
   L.push('<episodedetails>');
   L.push('  <title>' + xmlEsc(title) + '</title>');
-  L.push('  <season>1</season>');
+  L.push('  <season>' + seasonNum + '</season>');
   L.push('  <episode>' + num + '</episode>');
   if (ep.duration) L.push('  <runtime>' + Math.max(0, Math.round(Number(ep.duration) / 60)) + '</runtime>');
   L.push('  <lockdata>true</lockdata>');
@@ -133,21 +134,26 @@ async function writeSeries(entry, detail, opts) {
 
   const meta = (detail && detail.meta) || {};
   const eps = Array.isArray(detail && detail.episodes) ? detail.episodes.slice() : [];
+  const seasonNum = Math.max(1, Math.trunc(Number(entry.season) || 1));
+  const baseTitle = entry.base_title || meta.title || entry.series_id;
   entry.title = meta.title || entry.title || entry.series_id;
+  entry.original_title = meta.title || entry.original_title || entry.title;
   entry.status = meta.status || entry.status || '';
   entry.episode_count = eps.length || Number(meta.episode_cnt) || 0;
   entry.abstract = meta.abstract || '';
   entry.cover = meta.cover || '';
   entry.categories = Array.isArray(meta.category) ? meta.category : [];
 
+  // 同一部剧（基础名 + 制作方）所有季共用一个剧目录；每季写进 Season 0N/
   const seriesDir = path.join(libraryDir, entry.folder);
   fs.mkdirSync(seriesDir, { recursive: true });
   let writes = 0;
 
-  writes += writeIfChanged(path.join(seriesDir, 'tvshow.nfo'), buildShowNfo(meta, entry.series_id));
+  writes += writeIfChanged(path.join(seriesDir, 'tvshow.nfo'),
+    buildShowNfo(meta, entry.group_id || entry.series_id, baseTitle));
   writes += await ensurePoster(seriesDir, meta);
 
-  const seasonDir = path.join(seriesDir, 'Season 01');
+  const seasonDir = path.join(seriesDir, 'Season ' + String(seasonNum).padStart(2, '0'));
   fs.mkdirSync(seasonDir, { recursive: true });
 
   const ordered = eps.map((e, i) => {
@@ -160,11 +166,11 @@ async function writeSeries(entry, detail, opts) {
   for (const { ep, num } of ordered) {
     const vid = String(ep.vid || '');
     if (!/^\d{1,30}$/.test(vid)) { done++; continue; }
-    const se = 'S01E' + String(num).padStart(3, '0');
+    const se = 'S' + String(seasonNum).padStart(2, '0') + 'E' + String(num).padStart(3, '0');
     const base = entry.file_base + ' - ' + se;
     writes += writeIfChanged(path.join(seasonDir, base + '.strm'),
       baseUrl + '/v/' + token + '/' + vid + '.mp4\n');
-    writes += writeIfChanged(path.join(seasonDir, base + '.nfo'), buildEpisodeNfo(ep, num));
+    writes += writeIfChanged(path.join(seasonDir, base + '.nfo'), buildEpisodeNfo(ep, seasonNum, num));
     done++;
     if (typeof o.onProgress === 'function') o.onProgress({ done, total, writes });
   }
