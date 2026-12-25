@@ -433,8 +433,10 @@ class EmbyService {
       force: f.force === true,
       delete_files: f.delete_files === true,
       periodic: f.periodic === true,
+      series_titles: (f.series_titles && typeof f.series_titles === 'object' && !Array.isArray(f.series_titles)) ? f.series_titles : {},
       created_by: f.created_by || '',
       created_at: nowIso(),
+      updated_at: nowIso(),
       started_at: '',
       finished_at: '',
     };
@@ -503,9 +505,15 @@ class EmbyService {
     entry.copyright = group.copyright;
     entry.folder = group.folder;
     entry.file_base = group.fileBase;
-    task.title = entry.title || task.title;
+    // 整剧入库任务标题保持为整部剧的基础名（不被某一季标题覆盖）；其它任务沿用单剧标题
+    if (task.type !== 'add_show') task.title = entry.title || task.title;
     const onProgress = (p) => {
-      task.progress = { total: p.total, done: p.done, written: p.written };
+      task.updated_at = nowIso();
+      if (typeof res.onProgress === 'function') {
+        res.onProgress(p);
+      } else {
+        task.progress = { total: p.total, done: p.done, written: p.written };
+      }
       if (p.done !== undefined && (p.done % 30 === 0 || p.done === p.total)) this._save();
     };
     const writes = await Library.writeSeries(entry, detail, {
@@ -517,8 +525,11 @@ class EmbyService {
     entry.last_sync_at = nowIso();
     entry.last_error = '';
     this.state.last_sync_at = entry.last_sync_at;
-    task.progress.total = entry.episode_count;
-    task.progress.done = entry.episode_count;
+    task.updated_at = nowIso();
+    if (task.progress && task.progress.seasons_total === undefined) {
+      task.progress.total = entry.episode_count;
+      task.progress.done = entry.episode_count;
+    }
     this._save();
     // 从旧的「每季独立目录」迁移到同剧目录后，清理旧目录
     this._removeOldFolder(oldFolder, entry.folder);
@@ -537,50 +548,65 @@ class EmbyService {
       const failures = [];
       let writesTotal = 0;
 
+      task.updated_at = nowIso();
+      task.progress = { seasons_total: 0, seasons_done: 0, episodes_total: 0, episodes_done: 0, written: 0, phase: 'resolving' };
+
       // 第 1 步：逐个根剧解析「同剧所有季」（异步在 worker 里做，点击按钮不会卡在网络请求上）
       for (let ri = 0; ri < roots.length; ri++) {
         const root = roots[ri];
         if (!root || this.state.tracked[root]) { skipped.push(root); continue; }
-        task.message = `解析《${task.title || root}》的季信息（${ri + 1}/${roots.length}）`;
+        task.message = `解析《${task.title || (task.series_titles && task.series_titles[root]) || root}》的季信息（${ri + 1}/${roots.length}）`;
+        task.updated_at = nowIso();
         this._save();
         let info = null;
         try {
           info = await this.seasonsFor(root);
         } catch (e) {
           const msg = String(e && e.message ? e.message : e);
-          failures.push({ series_id: root, title: root, season: 0, error: msg });
+          failures.push({ series_id: root, title: (task.series_titles && task.series_titles[root]) || root, season: 0, error: msg });
           Log.warn(`整剧入库：解析 ${root} 的季信息失败：${msg}`);
           continue;
         }
         const baseTitle = String((info && info.base_title) || task.title || root);
-        if (!task.title) task.title = baseTitle;
+        if (roots.length === 1 && !task.title) task.title = baseTitle;
         for (const s of ((info && info.seasons) || [])) {
           const sid = String(s.series_id || '');
           if (!sid) continue;
           if (pending.some((x) => x.sid === sid)) continue;
           if (this.state.tracked[sid]) { skipped.push(sid); continue; }
-          pending.push({ sid, season: Number(s.season) || 1, title: s.title || '', baseTitle });
+          pending.push({ sid, season: Number(s.season) || 1, title: s.title || '', baseTitle, episode_cnt: Number(s.episode_cnt) || 0 });
         }
         if (ri < roots.length - 1) await sleep(200);
       }
 
       const total = pending.length;
+      const totalEpisodes = pending.reduce((n, x) => n + (Number(x.episode_cnt) || 0), 0);
       let processed = 0;
-      task.progress = { total, done: 0, written: 0 };
+      let completedEpisodes = 0;
+      task.progress = {
+        seasons_total: total, seasons_done: 0,
+        episodes_total: totalEpisodes, episodes_done: 0,
+        written: 0, phase: 'adding',
+        current_season: 0, current_episodes_total: 0, current_episodes_done: 0,
+      };
+      task.updated_at = nowIso();
       this._save();
       if (!pending.length) {
         const msg = skipped.length ? `所选的剧已全部入库（跳过 ${skipped.length} 项）` : '没有可加入的季';
-        return { changed: false, message: msg, progress: { total: 0, done: 0, written: 0 } };
+        return { changed: false, message: msg, progress: task.progress };
       }
 
-      // 第 2 步：逐季入库（每季写入同一剧目录的 Season 0N/）
+      // 第 2 步：逐季入库（每季写入同一剧目录的 Season 0N/），并把整剧总进度持续写入任务
       for (let i = 0; i < pending.length; i++) {
         const item = pending[i];
         const sid = item.sid;
-        if (this.state.tracked[sid]) { skipped.push(sid); processed++; continue; }
-        task.title = item.baseTitle || task.title;
-        task.message = `正在加入《${item.baseTitle}》第 ${item.season} 季（${i + 1}/${total}）`;
-        task.progress = { total, done: processed, written: writesTotal };
+        if (this.state.tracked[sid]) { skipped.push(sid); processed++; task.progress.seasons_done = processed; continue; }
+        if (roots.length === 1) task.title = item.baseTitle || task.title;
+        task.message = `正在加入《${item.baseTitle}》第 ${item.season} 季（第 ${i + 1}/${total} 季）`;
+        task.progress.current_season = item.season;
+        task.progress.current_episodes_total = Number(item.episode_cnt) || 0;
+        task.progress.current_episodes_done = 0;
+        task.updated_at = nowIso();
         this._save();
         let entry = null;
         try {
@@ -588,19 +614,34 @@ class EmbyService {
           const meta = (detail && detail.meta) || {};
           entry = this._newEntry(sid, meta, task.created_by);
           this.state.tracked[sid] = entry;
-          const writes = await this._syncDetail(entry, task, { baseUrl: '' }, detail);
+          const writes = await this._syncDetail(entry, task, {
+            baseUrl: '',
+            onProgress: (p) => {
+              task.progress.current_episodes_done = p.done;
+              task.progress.current_episodes_total = p.total;
+              task.progress.episodes_done = completedEpisodes + p.done;
+              if (!totalEpisodes) task.progress.episodes_total = completedEpisodes + p.total;
+              task.progress.written = writesTotal + p.written;
+              task.updated_at = nowIso();
+            },
+          }, detail);
           writesTotal += writes;
+          completedEpisodes += Number(entry.episode_count || item.episode_cnt) || 0;
         } catch (e) {
           const msg = String(e && e.message ? e.message : e);
           if (entry && this.state.tracked[sid]) {
             entry.last_error = '入库失败：' + msg;
-            this._save();
           }
           failures.push({ series_id: sid, title: item.title || '', season: item.season, error: msg });
           Log.warn(`整剧入库：第 ${item.season} 季 ${sid} 失败：${msg}`);
         }
         processed++;
-        task.progress = { total, done: processed, written: writesTotal };
+        task.progress.seasons_done = processed;
+        task.progress.episodes_done = Math.max(task.progress.episodes_done || 0, completedEpisodes);
+        task.progress.current_episodes_done = 0;
+        task.progress.written = writesTotal;
+        task.progress.phase = 'adding';
+        task.updated_at = nowIso();
         this._save();
         if (i < pending.length - 1) await sleep(250);
       }
@@ -610,10 +651,13 @@ class EmbyService {
       parts.push(`新增 ${addedCount} 季`);
       if (skipped.length) parts.push(`跳过已入库 ${skipped.length} 项`);
       if (failures.length) parts.push(`失败 ${failures.length} 项（${failures.map((f) => (f.title || f.series_id)).join('、')}）`);
+      const label = roots.length > 1 ? `批量入库（${roots.length} 部）` : (task.title || '整剧入库');
+      task.progress.phase = 'done';
+      if (!totalEpisodes) task.progress.episodes_total = completedEpisodes;
       return {
         changed: writesTotal > 0,
-        message: `${task.title || '整剧入库'}：${parts.join('，')}`,
-        progress: { total, done: processed, written: writesTotal },
+        message: `${label}：${parts.join('，')}`,
+        progress: task.progress,
       };
     }
     if (type === 'add') {
@@ -781,10 +825,17 @@ class EmbyService {
     if (active) {
       return { ok: true, skipped_ids: skippedIds, task: active, queued: true };
     }
+    const srcTitles = (o.titles && typeof o.titles === 'object' && !Array.isArray(o.titles)) ? o.titles : {};
+    const seriesTitles = {};
+    for (const id of roots) {
+      const t = srcTitles[id] !== undefined && srcTitles[id] !== null ? String(srcTitles[id]).trim() : '';
+      seriesTitles[id] = t || (roots.length === 1 && o.title ? String(o.title).trim() : '');
+    }
     const task = this._newTask('add_show', {
       series_id: roots[0],
       series_ids: roots,
-      title: o.title || '',
+      series_titles: seriesTitles,
+      title: roots.length === 1 ? (o.title || '') : '',
       created_by: o.createdBy || '',
     });
     return { ok: true, skipped_ids: skippedIds, task };
@@ -847,7 +898,7 @@ class EmbyService {
     const o = opts || {};
     if (old.type === 'add_show') {
       const roots = Array.isArray(old.series_ids) && old.series_ids.length ? old.series_ids : [old.series_id];
-      return this.enqueueAddShow(roots, o);
+      return this.enqueueAddShow(roots, Object.assign({}, o, { titles: old.series_titles || {} }));
     }
     if (old.type === 'add') return this.enqueueAdd(old.series_id, o);
     if (old.type === 'sync') return this.enqueueSync(old.series_id, o);
@@ -872,6 +923,7 @@ class EmbyService {
       last_sync_at: this.state.last_sync_at || '',
       last_emby_notify: this.state.last_emby_notify || null,
       current_task_id: this._currentId || '',
+      queue_ids: this._queue.slice(),
       queued_count: this._queue.length,
     };
     if (sid) {

@@ -2027,13 +2027,14 @@
     }
     // 不再先点「读取季」或弹二次勾选：直接入队异步任务，后台自动加入该剧所有季并跳过已入库的季
     embyState.status = 'queued'; embyState.error = ''; applyEmbyBtn();
-    api('/api/emby/add', { method: 'POST', headers: embyHeaders(), body: JSON.stringify({ series_id: sid }) }).then((j) => {
+    api('/api/emby/add', { method: 'POST', headers: embyHeaders(), body: JSON.stringify({ series_id: sid, title: ctx.title || '' }) }).then((j) => {
       if (j && j.skipped) {
         toast(j.message || '这部剧已全部加入 Emby');
         refreshEmbyState(sid);
         return;
       }
       toast('已提交入库任务，后台正在加入整部剧的所有季…');
+      refreshTrackedSet();
       refreshEmbyAfterSubmit(sid);
     }).catch((e) => {
       embyState.status = 'idle'; embyState.error = e && e.message ? e.message : String(e);
@@ -2050,6 +2051,9 @@
       for (const sid of Array.from(embyBatchSel)) {
         if (embyTrackedSids.has(sid)) embyBatchSel.delete(sid);
       }
+      const active = (j.current_task_id ? 1 : 0) + (Number(j.queued_count) || 0);
+      const badge = $('embyBadge');
+      if (badge) { badge.textContent = String(active); badge.hidden = active === 0; }
       applyBatchCardStates();
     }).catch(() => {});
   }
@@ -2139,7 +2143,18 @@
     if (!sids.length) { toast('请先勾选要入库的剧'); return; }
     const btn = $('batchSubmit');
     if (btn) { btn.disabled = true; btn.textContent = '提交中…'; }
-    api('/api/emby/add', { method: 'POST', headers: embyHeaders(), body: JSON.stringify({ series_ids: sids }) }).then((j) => {
+    const titles = {};
+    sids.forEach((sid) => {
+      const it = state.items.find((x) => String(x.series_id) === String(sid));
+      let t = it && it.title ? String(it.title) : '';
+      if (!t) {
+        const sel = '.card[data-sid="' + (window.CSS && CSS.escape ? CSS.escape(String(sid)) : String(sid)) + '"] .title';
+        const el = view.querySelector(sel);
+        t = el ? el.textContent : '';
+      }
+      titles[sid] = t || '';
+    });
+    api('/api/emby/add', { method: 'POST', headers: embyHeaders(), body: JSON.stringify({ series_ids: sids, titles }) }).then((j) => {
       if (j && j.skipped) {
         toast(j.message || '所选的剧都已加入 Emby，已跳过');
         refreshTrackedSet();
@@ -2189,7 +2204,10 @@
       if (ebtn) ebtn.hidden = !admin;
       if (ubtn) ubtn.hidden = !admin;
       syncEmbyBtn();
-      if (admin) refreshTrackedSet();
+      if (admin) {
+        refreshTrackedSet();
+        setInterval(() => { if (!document.hidden) refreshTrackedSet(); }, 8000);
+      }
     }).catch(() => {});
   }
 

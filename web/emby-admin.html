@@ -17,7 +17,6 @@
     color: var(--fg);
     font: 14.5px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   }
-  a { color: var(--info); }
   .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 18px 70px; }
   /* header */
   .page-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 18px; margin-bottom: 18px; }
@@ -45,13 +44,12 @@
   .stat strong { font-size: 26px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; }
   .stat-sub { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .stat.accent strong { color: var(--info); }
-  .stat.warn strong { color: var(--warn); }
   .stat.err strong { color: var(--err); }
   /* panels */
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
   .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-bottom: 14px; }
   .section-head h2 { font-size: 16px; margin: 0; }
-  .section-head .muted, .muted { color: var(--muted); font-size: 12.5px; }
+  .muted { color: var(--muted); font-size: 12.5px; }
   .check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; cursor: pointer; }
   /* toolbar */
   .toolbar-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -66,23 +64,10 @@
   .select { padding-right: 28px; cursor: pointer; }
   .cfg-details { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 10px; }
   .cfg-details summary { cursor: pointer; color: var(--fg-dim); font-size: 13px; user-select: none; }
-  .cfg-details summary:hover { color: var(--fg); }
   .kv { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 6px 12px; font-size: 13px; margin: 12px 0 8px; }
   .kv dt { color: var(--muted); }
   .kv dd { margin: 0; word-break: break-all; }
   .hint { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
-  /* show cards */
-  .show-list { display: flex; flex-direction: column; gap: 14px; }
-  .show-card { background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; transition: border-color .15s; }
-  .show-card:hover { border-color: #3a4a70; }
-  .show-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; padding: 14px; border-bottom: 1px solid rgba(255, 255, 255, .06); }
-  .cover-thumb { width: 54px; height: 72px; flex: none; border-radius: 9px; overflow: hidden; background: linear-gradient(150deg, #2b1d3a, #26232f); display: flex; align-items: center; justify-content: center; color: #7c6a93; font-size: 11px; }
-  .cover-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .show-info { flex: 1 1 240px; min-width: 0; }
-  .show-title { font-size: 15.5px; font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; line-height: 1.35; }
-  .chips-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
-  .folder-line { color: var(--muted); font-size: 12px; margin-top: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .show-actions { display: flex; gap: 8px; flex-wrap: wrap; }
   /* tags */
   .tag { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; line-height: 1.6; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
   .tag.ok { color: var(--ok); border-color: #1e5b49; background: rgba(52, 211, 153, .06); }
@@ -90,8 +75,76 @@
   .tag.run { color: var(--info); border-color: #2b4a7a; background: rgba(125, 211, 252, .06); }
   .tag.fail { color: var(--err); border-color: #7a3844; background: rgba(248, 113, 113, .06); }
   .tag.brand { color: var(--brand); border-color: #6d2b38; background: rgba(255, 90, 95, .06); }
-  /* season tiles */
-  .season-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; padding: 12px 14px 14px; }
+  /* ============ queue ============ */
+  .queue-idle { color: var(--muted); font-size: 13px; padding: 10px 2px 2px; }
+  .q-current { background: linear-gradient(180deg, rgba(125, 211, 252, .07), rgba(125, 211, 252, .02)); border: 1px solid #2b4a7a; border-radius: 13px; padding: 14px; margin-bottom: 12px; }
+  .q-cur-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 14px; }
+  .q-cur-head b { font-weight: 700; }
+  .q-who { color: var(--muted); font-size: 12.5px; margin-left: auto; }
+  .q-msg { color: var(--fg-dim); font-size: 13px; margin-top: 6px; word-break: break-all; }
+  .q-progress { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .q-bar { flex: 1; height: 9px; background: #0c111c; border-radius: 99px; overflow: hidden; position: relative; }
+  .q-bar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--brand), var(--brand2)); transition: width .35s; }
+  .q-bar.indeterminate > i { width: 34% !important; position: absolute; animation: qslide 1.1s ease-in-out infinite; }
+  @keyframes qslide { 0% { left: -34%; } 100% { left: 100%; } }
+  .q-pct { min-width: 44px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 14px; }
+  .q-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px 12px; margin-top: 11px; }
+  .q-stat { background: rgba(12, 17, 28, .45); border: 1px solid rgba(255,255,255,.05); border-radius: 9px; padding: 7px 10px; min-width: 0; }
+  .q-stat span { display: block; color: var(--muted); font-size: 11.5px; }
+  .q-stat b { display: block; font-size: 13px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; word-break: break-all; }
+  .q-wait-head { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; margin: 4px 0 8px; }
+  .q-wait-list { display: flex; flex-direction: column; gap: 8px; }
+  .q-wait-item { background: var(--panel2); border: 1px solid var(--line); border-radius: 11px; padding: 10px 12px; display: flex; align-items: flex-start; gap: 10px; }
+  .q-wait-pos { flex: none; min-width: 34px; height: 26px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: rgba(255, 90, 95, .13); color: var(--brand); font-size: 12.5px; font-weight: 700; }
+  .q-wait-main { flex: 1; min-width: 0; }
+  .q-wait-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13.5px; }
+  .q-wait-title b { font-weight: 600; word-break: break-all; }
+  .q-wait-meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
+  .q-history-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 0 9px; padding-top: 12px; border-top: 1px dashed var(--line); }
+  .seg { display: inline-flex; background: #0c111c; border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+  .seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; padding: 4px 11px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+  .seg button:hover { color: var(--fg); }
+  .seg button.on { background: var(--panel2); color: var(--fg); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+  .task-list { display: flex; flex-direction: column; gap: 8px; }
+  .task { background: var(--panel2); border: 1px solid var(--line); border-radius: 11px; padding: 9px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; }
+  .task .t-main { flex: 1 1 240px; min-width: 0; }
+  .task .t-head { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; }
+  .task .t-head b { font-weight: 600; }
+  .task .t-msg { color: var(--muted); font-size: 12px; margin-top: 3px; word-break: break-all; }
+  .task .t-err { color: #fca5a5; font-size: 12px; margin-top: 3px; word-break: break-all; }
+  /* ============ compact show grid ============ */
+  .show-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); gap: 16px 12px; }
+  .show-card-mini {
+    appearance: none; border: 0; padding: 0; margin: 0; background: transparent; color: inherit;
+    font: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 6px;
+    min-width: 0; transition: transform .15s;
+  }
+  .show-card-mini:hover { transform: translateY(-3px); }
+  .sc-poster { position: relative; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: linear-gradient(150deg, #2b1d3a, #26232f); display: flex; align-items: center; justify-content: center; color: #7c6a93; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.28); }
+  .sc-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .sc-ph { position: relative; z-index: 0; letter-spacing: 1px; }
+  .sc-badge { position: absolute; top: 6px; left: 6px; z-index: 2; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; background: rgba(255, 90, 95, .92); color: #fff; backdrop-filter: blur(4px); }
+  .sc-status { position: absolute; top: 6px; right: 6px; z-index: 2; padding: 1px 7px; border-radius: 6px; font-size: 11px; background: rgba(0, 0, 0, .68); color: #fff; backdrop-filter: blur(4px); }
+  .sc-status.ok { color: #86efac; }
+  .sc-status.air { color: #fde68a; }
+  .sc-eps { position: absolute; right: 6px; bottom: 6px; z-index: 2; padding: 1px 7px; border-radius: 6px; font-size: 11px; background: rgba(0, 0, 0, .68); color: #fff; }
+  .sc-err-b { position: absolute; left: 6px; bottom: 6px; z-index: 2; padding: 1px 7px; border-radius: 6px; font-size: 11px; background: rgba(220, 38, 38, .9); color: #fff; }
+  .sc-title { font-size: 13.5px; font-weight: 600; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
+  .sc-sub { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* ============ detail modal ============ */
+  .modal { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .68); backdrop-filter: blur(6px); }
+  .modal[hidden] { display: none; }
+  .show-detail-card { width: min(940px, 100%); max-height: 88vh; max-height: 88dvh; overflow: auto; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); box-shadow: 0 20px 60px rgba(0,0,0,.5); overscroll-behavior: contain; }
+  .detail-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 14px; margin-bottom: 14px; }
+  .detail-cover { width: 78px; height: 104px; flex: none; border-radius: 10px; overflow: hidden; background: linear-gradient(150deg, #2b1d3a, #26232f); display: flex; align-items: center; justify-content: center; color: #7c6a93; font-size: 11px; position: relative; }
+  .detail-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .detail-info { flex: 1 1 240px; min-width: 0; }
+  .detail-title { font-size: 17px; font-weight: 700; line-height: 1.35; }
+  .detail-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+  .detail-folder { color: var(--muted); font-size: 12px; margin-top: 7px; word-break: break-all; }
+  .detail-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  .detail-actions .btn { min-height: 34px; }
+  .season-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 10px; }
   .season-tile { background: rgba(12, 17, 28, .55); border: 1px solid var(--line); border-radius: 11px; padding: 11px 12px; display: flex; flex-direction: column; gap: 7px; min-width: 0; transition: border-color .15s; }
   .season-tile:hover { border-color: #3a4a70; }
   .s-top { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
@@ -101,23 +154,6 @@
   .s-err { color: var(--err); font-size: 12px; word-break: break-all; line-height: 1.45; }
   .s-acts { display: flex; gap: 7px; margin-top: auto; padding-top: 2px; }
   .s-acts .btn { flex: 1; }
-  /* task filter seg */
-  .seg { display: inline-flex; background: #0c111c; border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
-  .seg button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; padding: 4px 11px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
-  .seg button:hover { color: var(--fg); }
-  .seg button.on { background: var(--panel2); color: var(--fg); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
-  /* tasks */
-  .task-list { display: flex; flex-direction: column; gap: 9px; }
-  .task { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-  .task .t-main { flex: 1 1 260px; min-width: 0; }
-  .task .t-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13.5px; }
-  .task .t-head b { font-weight: 600; }
-  .task .t-msg { color: var(--muted); font-size: 12.5px; margin-top: 4px; word-break: break-all; }
-  .task .t-err { color: #fca5a5; font-size: 12.5px; margin-top: 3px; word-break: break-all; }
-  .task .t-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .task .t-time { color: var(--muted); font-size: 12px; white-space: nowrap; }
-  .bar { height: 5px; background: #0c111c; border-radius: 99px; overflow: hidden; margin-top: 7px; max-width: 380px; }
-  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--brand), var(--brand2)); transition: width .3s; }
   /* errors */
   .err-details summary { cursor: pointer; display: flex; align-items: center; gap: 8px; list-style: none; user-select: none; }
   .err-details summary::-webkit-details-marker { display: none; }
@@ -127,10 +163,10 @@
   .errlist { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 8px; }
   .errlist li { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; font-size: 13px; }
   .errlist .e-head { color: #fca5a5; font-weight: 600; }
-  .empty { color: var(--muted); font-size: 13.5px; padding: 16px 8px; text-align: center; line-height: 1.7; }
+  .empty { color: var(--muted); font-size: 13.5px; padding: 14px 8px; text-align: center; line-height: 1.7; }
   .empty .big { display: block; font-size: 26px; margin-bottom: 6px; opacity: .8; }
   /* toast */
-  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(16px); opacity: 0; background: #0b1220; border: 1px solid #3a4a70; color: var(--fg); padding: 10px 16px; border-radius: 10px; transition: .2s; max-width: min(92vw, 560px); z-index: 50; pointer-events: none; font-size: 13.5px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(16px); opacity: 0; background: #0b1220; border: 1px solid #3a4a70; color: var(--fg); padding: 10px 16px; border-radius: 10px; transition: .2s; max-width: min(92vw, 560px); z-index: 120; pointer-events: none; font-size: 13.5px; }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   .toast.err { border-color: #7a3844; color: #fecaca; }
   @media (max-width: 760px) {
@@ -142,9 +178,21 @@
     .toolbar-row .btn { flex: 1 1 auto; }
     .select { flex: 1 1 120px; }
     .kv { grid-template-columns: 110px minmax(0, 1fr); }
-    .season-grid { grid-template-columns: 1fr; padding: 10px 12px 12px; }
+    .show-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 9px; }
+    .sc-title { font-size: 12.5px; }
+    .sc-sub { font-size: 11px; }
+    .sc-badge, .sc-status, .sc-eps, .sc-err-b { font-size: 10px; padding: 1px 5px; }
+    .season-grid { grid-template-columns: 1fr; }
     .s-acts .btn { min-height: 40px; }
-    .show-actions .btn { flex: 1; min-height: 40px; }
+    .q-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .q-who { margin-left: 0; width: 100%; }
+    .show-detail-card { padding: 14px; max-height: 92dvh; }
+    .detail-actions { margin-left: 0; width: 100%; }
+    .detail-actions .btn { flex: 1; min-height: 40px; }
+    .q-wait-item { align-items: center; }
+  }
+  @media (max-width: 400px) {
+    .show-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>
 </head>
@@ -153,7 +201,7 @@
   <header class="page-head">
     <div class="head-title">
       <h1>Emby 入库管理</h1>
-      <p class="sub">入库短剧列表（整剧多季合并）、同步队列、失败重试与播放失败记录</p>
+      <p class="sub">整剧多季合并入库 · 实时同步队列 · 入库短剧卡片与季详情</p>
     </div>
     <div class="head-actions">
       <button class="btn small" id="btnUsers" type="button">👥 账号管理</button>
@@ -165,8 +213,8 @@
   <section class="stats">
     <div class="stat"><span class="stat-label">已入库剧集</span><strong id="stShows">0</strong><span class="stat-sub" id="stSeasons">0 季</span></div>
     <div class="stat"><span class="stat-label">总集数</span><strong id="stEps">0</strong><span class="stat-sub">STRM / NFO 已生成</span></div>
-    <div class="stat accent" id="statQueue"><span class="stat-label">同步队列</span><strong id="stQueue">0</strong><span class="stat-sub" id="stQueueSub">空闲</span></div>
-    <div class="stat err" id="statErr"><span class="stat-label">播放失败记录</span><strong id="stErr">0</strong><span class="stat-sub">VVC 专属集 / 上游异常</span></div>
+    <div class="stat accent"><span class="stat-label">同步队列</span><strong id="stQueue">0</strong><span class="stat-sub" id="stQueueSub">空闲</span></div>
+    <div class="stat err"><span class="stat-label">播放失败记录</span><strong id="stErr">0</strong><span class="stat-sub">VVC 专属集 / 上游异常</span></div>
   </section>
 
   <section class="panel">
@@ -204,25 +252,32 @@
     </details>
   </section>
 
+  <section class="panel" id="queuePanel">
+    <div class="section-head">
+      <div><h2 style="display:inline">同步队列</h2> <span class="muted" id="queueSummary"></span></div>
+      <button class="btn small" id="btnToggleHistory" type="button">历史任务</button>
+    </div>
+    <div id="queueActive"></div>
+    <div id="queueWaiting"></div>
+    <div id="queueHistoryWrap" hidden>
+      <div class="q-history-head">
+        <div class="seg" id="taskFilter">
+          <button type="button" data-f="all" class="on">全部</button>
+          <button type="button" data-f="failed">失败</button>
+          <button type="button" data-f="done">完成</button>
+        </div>
+        <span class="muted" id="taskHint"></span>
+      </div>
+      <div id="queueHistory" class="task-list"></div>
+    </div>
+  </section>
+
   <section class="panel">
     <div class="section-head">
       <div><h2 style="display:inline">已入库短剧</h2> <span class="muted" id="trackedHint"></span></div>
       <label class="check"><input type="checkbox" id="delFiles" checked> 移除时同时删除已生成的库文件</label>
     </div>
-    <div id="trackedList" class="show-list"></div>
-  </section>
-
-  <section class="panel">
-    <div class="section-head">
-      <div><h2 style="display:inline">同步队列</h2> <span class="muted" id="taskHint"></span></div>
-      <div class="seg" id="taskFilter">
-        <button type="button" data-f="all" class="on">全部</button>
-        <button type="button" data-f="active">进行中</button>
-        <button type="button" data-f="failed">失败</button>
-        <button type="button" data-f="done">完成</button>
-      </div>
-    </div>
-    <div id="tasks" class="task-list"></div>
+    <div id="showGrid" class="show-grid"></div>
   </section>
 
   <section class="panel">
@@ -232,18 +287,38 @@
     </details>
   </section>
 </div>
+
+<div id="showModal" class="modal" hidden>
+  <div class="show-detail-card" id="showDetailCard">
+    <div class="detail-head">
+      <div class="detail-cover" id="detailCover"></div>
+      <div class="detail-info" id="detailInfo"></div>
+      <div class="detail-actions" id="detailActions"></div>
+    </div>
+    <div class="season-grid" id="detailSeasons"></div>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 <script>
 (function () {
   'use strict';
   var $ = function (s) { return document.querySelector(s); };
-  var state = { data: null, query: '', statusFilter: 'all', sortBy: 'added', taskFilter: 'all', loading: false, timer: null, lastJson: '' };
+  var state = { data: null, query: '', statusFilter: 'all', sortBy: 'added', taskFilter: 'all', showHistory: false, modalKey: '', loading: false, timer: null, lastJson: '' };
   var toastTimer = null;
 
   function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
   function safeUrl(u) { u = String(u || ''); return /^https?:\/\//i.test(u) ? u : ''; }
   function fmt(t) { if (!t) return '—'; var d = new Date(t); if (isNaN(d.getTime())) return String(t); var p = function (n) { return String(n).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
   function fmtShort(t) { if (!t) return '—'; var d = new Date(t); if (isNaN(d.getTime())) return String(t); var p = function (n) { return String(n).padStart(2, '0'); }; return (d.getMonth()+1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); }
+  function fmtDur(sec) {
+    sec = Math.max(0, Math.round(Number(sec) || 0));
+    if (sec < 60) return sec + ' 秒';
+    var m = Math.floor(sec / 60), s = sec % 60;
+    if (m < 60) return m + ' 分 ' + String(s).padStart(2, '0') + ' 秒';
+    var h = Math.floor(m / 60); m = m % 60;
+    return h + ' 小时 ' + String(m).padStart(2, '0') + ' 分';
+  }
+  function fmtRate(v) { if (!v || !isFinite(v)) return '—'; return v >= 60 ? (Math.round(v / 60) + ' 集/秒') : (Math.round(v) + ' 集/分'); }
   function toast(msg, err) {
     var t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.className = 'toast' + (err ? ' err' : ''); }, err ? 4200 : 2600);
@@ -263,12 +338,13 @@
   }
 
   var TYPE_LABEL = { add_show: '整剧入库', add: '单季入库', sync: '同步', sync_all: '全部同步', remove: '移除' };
-  var STATUS_LABEL = { queued: '排队中', running: '进行中', done: '完成', failed: '失败' };
+  var STATUS_LABEL = { queued: '排队中', running: '处理中', done: '已完成', failed: '失败' };
   var STATUS_CLASS = { queued: '', running: 'run', done: 'ok', failed: 'fail' };
 
+  // ---------- 数据整理 ----------
   function buildGroups(list) {
     var map = {}, order = [];
-    list.forEach(function (t) {
+    (list || []).forEach(function (t) {
       var key = t.folder || t.group_id || t.series_id;
       if (!map[key]) {
         map[key] = { key: key, title: t.base_title || t.title, folder: t.folder || '', copyright: t.copyright || '', cover: t.cover || '', categories: t.categories || [], seasons: [] };
@@ -285,6 +361,180 @@
     return order.map(function (k) { return map[k]; });
   }
 
+  function taskNames(t) {
+    var names = [];
+    if (t.series_titles && typeof t.series_titles === 'object') {
+      Object.keys(t.series_titles).forEach(function (sid) {
+        var n = String(t.series_titles[sid] || '').trim();
+        if (n && names.indexOf(n) < 0) names.push(n);
+      });
+    }
+    if (!names.length && t.title) names.push(String(t.title));
+    return names;
+  }
+  function taskTarget(t) {
+    if (t.type === 'add_show') {
+      var names = taskNames(t);
+      if (names.length) {
+        var shown = names.slice(0, 2).join('、') + (names.length > 2 ? (' 等 ' + names.length + ' 部') : '');
+        return shown;
+      }
+      var ids = Array.isArray(t.series_ids) ? t.series_ids : (t.series_id ? [t.series_id] : []);
+      return ids.length > 1 ? ('共 ' + ids.length + ' 部短剧') : ('剧集 ' + (ids[0] || '—'));
+    }
+    if (t.type === 'sync_all') return '全部已入库短剧';
+    if (t.type === 'remove') return t.title || ('剧集 ' + (t.series_id || '—'));
+    return t.title || ('剧集 ' + (t.series_id || '—'));
+  }
+  function calcStats(t) {
+    var now = Date.now();
+    var p = t.progress || {};
+    var status = t.status || 'queued';
+    var hasSeasons = p.seasons_total !== undefined;
+    var seasonsTotal = hasSeasons ? (Number(p.seasons_total) || 0) : 0;
+    var seasonsDone = hasSeasons ? (Number(p.seasons_done) || 0) : 0;
+    var epTotal = hasSeasons ? (Number(p.episodes_total) || 0) : (Number(p.total) || 0);
+    var epDone = hasSeasons ? (Number(p.episodes_done) || 0) : (Number(p.done) || 0);
+    var written = Number(p.written) || 0;
+    var curEpDone = Number(p.current_episodes_done) || 0;
+    var curEpTotal = Number(p.current_episodes_total) || 0;
+    var curSeason = Number(p.current_season) || 0;
+    var phase = hasSeasons ? (p.phase || '') : '';
+    var started = t.started_at ? Date.parse(t.started_at) : (t.created_at ? Date.parse(t.created_at) : now);
+    if (isNaN(started)) started = now;
+    var ended = t.finished_at ? Date.parse(t.finished_at) : now;
+    if (isNaN(ended)) ended = now;
+    var elapsedSec = status === 'queued' ? 0 : Math.max(0, Math.round((ended - started) / 1000));
+    var pct = 0, indeterminate = false;
+    if (status === 'done') pct = 100;
+    else if (status === 'running') {
+      if (epTotal > 0) pct = Math.min(99, Math.round(epDone * 100 / epTotal));
+      else if (seasonsTotal > 0) pct = Math.min(99, Math.round(seasonsDone * 100 / seasonsTotal));
+      else indeterminate = true;
+    }
+    var epsPerSec = 0, filesPerSec = 0, etaSec = null;
+    if (status === 'running' && elapsedSec > 0) {
+      epsPerSec = epDone > 0 ? (epDone / elapsedSec) : 0;
+      filesPerSec = written > 0 ? (written / elapsedSec) : 0;
+      if (epTotal > epDone && epsPerSec > 0) etaSec = Math.round((epTotal - epDone) / epsPerSec);
+    }
+    return {
+      status: status, hasSeasons: hasSeasons, seasonsTotal: seasonsTotal, seasonsDone: seasonsDone,
+      epTotal: epTotal, epDone: epDone, written: written, curEpDone: curEpDone, curEpTotal: curEpTotal,
+      curSeason: curSeason, phase: phase, elapsedSec: elapsedSec, pct: pct, indeterminate: indeterminate,
+      epsPerSec: epsPerSec, filesPerSec: filesPerSec, etaSec: etaSec
+    };
+  }
+  function liveSpeedText(st) {
+    if (st.status !== 'running') return '—';
+    if (!st.epsPerSec && !st.filesPerSec) {
+      if (st.phase === 'resolving' || st.indeterminate) return '解析季信息中…';
+      if (!st.hasSeasons && !st.epTotal) return '准备中…';
+      return st.elapsedSec < 3 ? '统计中…' : '等待首批分集…';
+    }
+    var parts = [];
+    if (st.epsPerSec) parts.push(fmtRate(st.epsPerSec));
+    if (st.filesPerSec) parts.push('约 ' + Math.round(st.filesPerSec * 60) + ' 文件/分');
+    return parts.join(' · ');
+  }
+  function liveEtaText(st) {
+    if (st.status !== 'running') return '—';
+    if (st.etaSec !== null && isFinite(st.etaSec)) return fmtDur(st.etaSec);
+    if (st.indeterminate) return '解析季信息中…';
+    return '计算中…';
+  }
+
+  // ---------- 队列渲染 ----------
+  function renderQueue(s) {
+    var tasks = s.tasks || [];
+    var byId = {};
+    tasks.forEach(function (t) { byId[t.id] = t; });
+    var curId = s.current_task_id || '';
+    var running = curId ? byId[curId] : null;
+    var qids = Array.isArray(s.queue_ids) ? s.queue_ids : [];
+    var waiting = qids.map(function (id) { return byId[id]; }).filter(Boolean);
+    var activeSet = {};
+    if (curId) activeSet[curId] = true;
+    qids.forEach(function (id) { activeSet[id] = true; });
+    var historyAll = tasks.filter(function (t) { return !activeSet[t.id]; });
+    var historyFiltered = historyAll.filter(function (t) {
+      if (state.taskFilter === 'failed') return t.status === 'failed';
+      if (state.taskFilter === 'done') return t.status === 'done';
+      return true;
+    });
+    $('#queueSummary').textContent = (running ? '正在处理 1 项' : '空闲') + (waiting.length ? (' · 排队 ' + waiting.length + ' 项') : ' · 无排队');
+    // 顶部统计卡
+    var activeN = (running ? 1 : 0) + waiting.length;
+    $('#stQueue').textContent = activeN;
+    $('#stQueueSub').textContent = running ? ('处理中：' + taskTarget(running).slice(0, 22)) : (waiting.length ? '排队中' : '空闲');
+    $('#btnToggleHistory').textContent = state.showHistory ? '收起历史' : ('历史任务（' + historyAll.length + '）');
+
+    // 当前处理
+    var activeBox = $('#queueActive');
+    if (running) {
+      var st = calcStats(running);
+      var liveParts = [];
+      if (st.hasSeasons && st.seasonsTotal) liveParts.push('<div class="q-stat"><span>季进度</span><b>' + st.seasonsDone + ' / ' + st.seasonsTotal + ' 季</b></div>');
+      if (st.curEpTotal) liveParts.push('<div class="q-stat"><span>当前第 ' + (st.curSeason || '—') + ' 季</span><b>' + st.curEpDone + ' / ' + st.curEpTotal + ' 集</b></div>');
+      if (st.epTotal) liveParts.push('<div class="q-stat"><span>总集数进度</span><b>' + st.epDone + ' / ' + st.epTotal + ' 集</b></div>');
+      liveParts.push('<div class="q-stat"><span>已写入文件</span><b>' + st.written + ' 个</b></div>');
+      liveParts.push('<div class="q-stat"><span>处理速度</span><b id="qLiveSpeed">' + esc(liveSpeedText(st)) + '</b></div>');
+      liveParts.push('<div class="q-stat"><span>已用时间</span><b id="qLiveElapsed">' + esc(fmtDur(st.elapsedSec)) + '</b></div>');
+      liveParts.push('<div class="q-stat"><span>预计剩余</span><b id="qLiveEta">' + esc(liveEtaText(st)) + '</b></div>');
+      activeBox.innerHTML = '<div class="q-current">'
+        + '<div class="q-cur-head"><span class="tag run">处理中</span><span class="tag">' + esc(TYPE_LABEL[running.type] || running.type) + '</span><b>' + esc(taskTarget(running)) + '</b>'
+        + '<span class="q-who">发起人 ' + esc(running.created_by || '—') + ' · 开始 ' + esc(fmtShort(running.started_at || running.created_at)) + '</span></div>'
+        + '<div class="q-msg">' + esc(running.message || '处理中…') + '</div>'
+        + '<div class="q-progress"><div class="q-bar' + (st.indeterminate ? ' indeterminate' : '') + '"><i id="qLiveBar" style="width:' + st.pct + '%"></i></div><span class="q-pct" id="qLivePct">' + (st.indeterminate ? '…' : (st.pct + '%')) + '</span></div>'
+        + '<div class="q-stats">' + liveParts.join('') + '</div>'
+        + '</div>';
+    } else {
+      activeBox.innerHTML = '<div class="queue-idle">' + (waiting.length ? '当前没有正在处理的任务，下一项即将开始…' : '✅ 当前没有正在处理的任务') + '</div>';
+    }
+
+    // 排队列表
+    var waitBox = $('#queueWaiting');
+    if (waiting.length) {
+      waitBox.innerHTML = '<div class="q-wait-head"><span class="tag">排队中</span> 共 ' + waiting.length + ' 项（按顺序处理）</div><div class="q-wait-list">'
+        + waiting.map(function (t, i) {
+          var names = taskNames(t);
+          var target = taskTarget(t);
+          return '<div class="q-wait-item"><span class="q-wait-pos">#' + (i + 1) + '</span>'
+            + '<div class="q-wait-main"><div class="q-wait-title"><span class="tag">' + esc(TYPE_LABEL[t.type] || t.type) + '</span><b>' + esc(target) + '</b>'
+            + (names.length > 1 ? ('<span class="muted">共 ' + names.length + ' 部</span>') : '') + '</div>'
+            + '<div class="q-wait-meta">等待中 · 发起人 ' + esc(t.created_by || '—') + ' · 提交于 ' + esc(fmtShort(t.created_at)) + (running ? ' · 前面还有 ' + (i + 1) + ' 项' : '') + '</div></div></div>';
+        }).join('') + '</div>';
+    } else {
+      waitBox.innerHTML = '';
+    }
+
+    // 历史任务
+    var wrap = $('#queueHistoryWrap');
+    wrap.hidden = !state.showHistory;
+    $('#taskHint').textContent = historyAll.length ? ('共 ' + historyAll.length + ' 条，当前显示 ' + historyFiltered.length + ' 条') : '';
+    if (state.showHistory) {
+      var hb = $('#queueHistory');
+      if (!historyFiltered.length) {
+        hb.innerHTML = '<div class="empty">' + (historyAll.length ? '当前筛选下没有历史任务。' : '暂无历史任务。') + '</div>';
+      } else {
+        hb.innerHTML = historyFiltered.slice(0, 40).map(function (t) {
+          var st = t.status || 'done';
+          var cs = calcStats(t);
+          var target = taskTarget(t);
+          var prog = '';
+          if (t.type === 'add_show' && cs.seasonsTotal) prog = ' · ' + cs.seasonsDone + '/' + cs.seasonsTotal + ' 季 · ' + cs.epDone + '/' + cs.epTotal + ' 集 · 写入 ' + cs.written + ' 个文件';
+          else if (cs.epTotal) prog = ' · ' + cs.epDone + '/' + cs.epTotal + ' 集 · 写入 ' + cs.written + ' 个文件';
+          return '<div class="task"><div class="t-main">'
+            + '<div class="t-head"><span class="tag ' + (STATUS_CLASS[st] || '') + '">' + esc(STATUS_LABEL[st] || st) + '</span><span class="tag">' + esc(TYPE_LABEL[t.type] || t.type) + '</span><b>' + esc(target) + '</b></div>'
+            + '<div class="t-msg">' + esc(t.message || '') + esc(prog) + (t.created_by ? (' · 发起人 ' + esc(t.created_by)) : '') + ' · 提交 ' + esc(fmtShort(t.created_at)) + (t.finished_at ? (' · 结束 ' + esc(fmtShort(t.finished_at))) : '') + ' · 耗时 ' + esc(fmtDur(cs.elapsedSec)) + '</div>'
+            + (t.error ? '<div class="t-err">' + esc(t.error) + '</div>' : '')
+            + '</div>' + (st === 'failed' ? '<button class="btn small" type="button" data-act="retry" data-task="' + esc(t.id) + '">重试</button>' : '') + '</div>';
+        }).join('');
+      }
+    }
+  }
+
+  // ---------- 短剧卡片 + 详情弹窗 ----------
   function groupMatches(g) {
     var q = state.query.trim().toLowerCase();
     if (q) {
@@ -297,9 +547,7 @@
     if (f === 'done') return g.seasons.every(function (s) { return s.status === '完结'; });
     return true;
   }
-
-  function renderTracked(list) {
-    var box = $('#trackedList');
+  function sortedGroups(list) {
     var groups = buildGroups(list).filter(groupMatches);
     var ts = state.sortBy || 'added';
     groups.sort(function (a, b) {
@@ -314,16 +562,21 @@
       var ab = b.seasons.reduce(function (m, s) { return String(s.added_at || '') > m ? String(s.added_at || '') : m; }, '');
       return ab.localeCompare(aa);
     });
-    var totalGroups = buildGroups(list).length;
-    $('#trackedHint').textContent = list.length
-      ? ('共 ' + totalGroups + ' 部剧 / ' + list.length + ' 季' + (groups.length !== totalGroups ? ('，当前显示 ' + groups.length + ' 部') : ''))
+    return groups;
+  }
+  function renderTracked(list) {
+    var box = $('#showGrid');
+    var allGroups = buildGroups(list);
+    var groups = sortedGroups(list);
+    $('#trackedHint').textContent = list && list.length
+      ? ('共 ' + allGroups.length + ' 部剧 / ' + list.length + ' 季' + (groups.length !== allGroups.length ? ('，当前显示 ' + groups.length + ' 部') : '') + ' · 点击卡片查看各季与管理')
       : '';
-    if (!list.length) {
-      box.innerHTML = '<div class="empty"><span class="big">📺</span>还没有已入库的短剧。<br>管理员在任意短剧播放页点「加入 Emby」，或在首页/榜单点顶栏 ☑ 批量选择剧集入库（会自动加入每部剧的全部季）。</div>';
+    if (!list || !list.length) {
+      box.innerHTML = '<div class="empty" style="grid-column:1/-1"><span class="big">📺</span>还没有已入库的短剧。<br>管理员在任意短剧播放页点「加入 Emby」，或在首页/榜单点顶栏 ☑ 批量选择剧集入库（自动加入每部剧的全部季）。</div>';
       return;
     }
     if (!groups.length) {
-      box.innerHTML = '<div class="empty"><span class="big">🔍</span>没有匹配的短剧。<br>试试清空搜索词或切换筛选条件。</div>';
+      box.innerHTML = '<div class="empty" style="grid-column:1/-1"><span class="big">🔍</span>没有匹配的短剧。<br>试试清空搜索词或切换筛选条件。</div>';
       return;
     }
     box.innerHTML = groups.map(function (g) {
@@ -331,80 +584,74 @@
       var totalEps = seasons.reduce(function (n, s) { return n + (Number(s.episode_count) || 0); }, 0);
       var anyErr = seasons.some(function (s) { return !!s.last_error; });
       var anyOngoing = seasons.some(function (s) { return s.status && s.status !== '完结'; });
-      var statusTags = anyOngoing ? '<span class="tag air">连载中</span>' : '<span class="tag ok">已完结</span>';
-      if (anyErr) statusTags += '<span class="tag fail">有错误</span>';
       var cover = safeUrl(g.cover);
-      var cats = (g.categories || []).slice(0, 4).map(function (c) { return '<span class="tag">' + esc(c) + '</span>'; }).join('');
-      var sids = seasons.map(function (s) { return s.series_id; }).join(',');
-      var seasonsHtml = seasons.map(function (s) {
-        var st = s.status === '完结' ? '<span class="tag ok">完结</span>' : (s.status ? '<span class="tag air">' + esc(s.status) + '</span>' : '');
-        return '<div class="season-tile" data-id="' + esc(s.series_id) + '">'
-          + '<div class="s-top"><span class="s-badge">S' + String(Number(s.season) || 1).padStart(2, '0') + '</span><span class="s-title" title="' + esc(s.title || '') + '">' + esc(s.title || ('第 ' + (Number(s.season) || 1) + ' 季')) + '</span></div>'
-          + '<div class="s-meta">' + st + '<span>' + (Number(s.episode_count) || 0) + ' 集</span><span>· 最近同步 ' + esc(fmt(s.last_sync_at)) + '</span></div>'
-          + '<div class="s-meta"><span>添加人 ' + esc(s.added_by || '—') + '</span><span>· ID ' + esc(s.series_id) + '</span></div>'
-          + (s.last_error ? '<div class="s-err">' + esc(s.last_error) + '</div>' : '')
-          + '<div class="s-acts">'
-          + '<button class="btn small" type="button" data-act="sync" data-id="' + esc(s.series_id) + '">同步</button>'
-          + '<button class="btn small danger" type="button" data-act="remove" data-id="' + esc(s.series_id) + '" data-title="' + esc(s.title || '') + '">移除</button>'
-          + '</div></div>';
-      }).join('');
-      return '<article class="show-card">'
-        + '<div class="show-head">'
-        + '<div class="cover-thumb">' + (cover ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(cover) + '" alt="" onerror="this.style.display=\'none\'">' : '红果短剧') + '</div>'
-        + '<div class="show-info">'
-        + '<div class="show-title">' + esc(g.title || '未命名') + ' <span class="tag brand">' + seasons.length + ' 季</span> ' + statusTags + '</div>'
-        + '<div class="chips-row"><span class="tag">共 ' + totalEps + ' 集</span>'
-        + (g.copyright ? '<span class="tag">' + esc(g.copyright) + '</span>' : '') + cats + '</div>'
-        + '<div class="folder-line" title="' + esc(g.folder || '') + '">📁 ' + esc(g.folder || '—') + '</div>'
+      return '<button type="button" class="show-card-mini" data-group="' + esc(g.key) + '" title="点击查看详情与各季">'
+        + '<div class="sc-poster"><span class="sc-ph">红果短剧</span>'
+        + (cover ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(cover) + '" alt="" onerror="this.style.display=\'none\'">' : '')
+        + '<span class="sc-badge">' + seasons.length + ' 季</span>'
+        + '<span class="sc-status ' + (anyOngoing ? 'air' : 'ok') + '">' + (anyOngoing ? '连载' : '完结') + '</span>'
+        + '<span class="sc-eps">' + totalEps + ' 集</span>'
+        + (anyErr ? '<span class="sc-err-b">有错误</span>' : '')
         + '</div>'
-        + '<div class="show-actions"><button class="btn small" type="button" data-act="sync-show" data-sids="' + esc(sids) + '">同步整部剧</button></div>'
-        + '</div>'
-        + '<div class="season-grid">' + seasonsHtml + '</div>'
-        + '</article>';
+        + '<div class="sc-title" title="' + esc(g.title || '') + '">' + esc(g.title || '未命名') + '</div>'
+        + '<div class="sc-sub" title="' + esc([g.copyright, seasons.length + ' 季', totalEps + ' 集'].filter(Boolean).join(' · ')) + '">'
+        + esc([g.copyright, seasons.length + ' 季', totalEps + ' 集'].filter(Boolean).join(' · ')) + '</div>'
+        + '</button>';
     }).join('');
   }
 
-  function renderTasks(tasks, currentId) {
-    var box = $('#tasks');
-    var f = state.taskFilter;
-    var filtered = (tasks || []).filter(function (t) {
-      var st = t.status || 'queued';
-      if (f === 'active') return st === 'queued' || st === 'running';
-      if (f === 'failed') return st === 'failed';
-      if (f === 'done') return st === 'done';
-      return true;
-    });
-    var activeN = (tasks || []).filter(function (t) { return t.status === 'queued' || t.status === 'running'; }).length;
-    $('#taskHint').textContent = (tasks && tasks.length) ? ('最近 ' + tasks.length + ' 条' + (activeN ? ('，其中 ' + activeN + ' 条排队/进行中') : '')) : '';
-    if (!filtered.length) {
-      box.innerHTML = '<div class="empty">' + ((tasks && tasks.length) ? '当前筛选下没有任务。' : '暂无任务。首页批量入库或入库管理的同步操作都会显示在这里。') + '</div>';
-      return;
-    }
-    box.innerHTML = filtered.map(function (t) {
-      var status = t.status || 'queued';
-      var p = t.progress || {};
-      var pct = p.total > 0 ? Math.min(100, Math.round(((p.done || 0) * 100) / p.total)) : (status === 'done' ? 100 : 0);
-      var target = t.title || (t.series_id ? ('剧集 ' + t.series_id) : (t.type === 'sync_all' ? '全部已入库短剧' : '—'));
-      if (t.type === 'add_show' && Array.isArray(t.series_ids) && t.series_ids.length > 1) target += '（' + t.series_ids.length + ' 部）';
-      var prog = (status === 'running' || status === 'done') && p.total > 0
-        ? ('季进度 ' + (p.done || 0) + '/' + p.total + ' · 写入/更新 ' + (p.written || 0) + ' 个文件') : '';
-      var timeLine = '提交 ' + esc(fmtShort(t.created_at)) + (t.started_at ? (' · 开始 ' + esc(fmtShort(t.started_at))) : '') + (t.finished_at ? (' · 结束 ' + esc(fmtShort(t.finished_at))) : '');
-      return '<div class="task" data-task="' + esc(t.id) + '">'
-        + '<div class="t-main">'
-        + '<div class="t-head"><span class="tag ' + (STATUS_CLASS[status] || '') + '">' + esc(STATUS_LABEL[status] || status) + '</span>'
-        + '<span class="tag">' + esc(TYPE_LABEL[t.type] || t.type) + '</span>'
-        + (t.periodic ? '<span class="tag">定时</span>' : '')
-        + '<b>' + esc(target) + '</b></div>'
-        + '<div class="t-msg">' + esc(t.message || '') + (prog ? (' · ' + prog) : '') + (t.created_by ? (' · 发起人 ' + esc(t.created_by)) : '') + '</div>'
-        + (t.error ? '<div class="t-err">' + esc(t.error) + '</div>' : '')
-        + '<div class="t-msg">' + timeLine + '</div>'
-        + (status === 'running' || (status === 'queued' && p.total > 0) ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '')
-        + '</div>'
-        + '<div class="t-right">' + (status === 'failed' ? '<button class="btn small" type="button" data-act="retry" data-task="' + esc(t.id) + '">重试</button>' : '') + '</div>'
-        + '</div>';
+  function seasonTilesHtml(seasons) {
+    return seasons.map(function (s) {
+      var st = s.status === '完结' ? '<span class="tag ok">完结</span>' : (s.status ? '<span class="tag air">' + esc(s.status) + '</span>' : '');
+      return '<div class="season-tile" data-id="' + esc(s.series_id) + '">'
+        + '<div class="s-top"><span class="s-badge">S' + String(Number(s.season) || 1).padStart(2, '0') + '</span><span class="s-title" title="' + esc(s.title || '') + '">' + esc(s.title || ('第 ' + (Number(s.season) || 1) + ' 季')) + '</span></div>'
+        + '<div class="s-meta">' + st + '<span>' + (Number(s.episode_count) || 0) + ' 集</span><span>· 最近同步 ' + esc(fmt(s.last_sync_at)) + '</span></div>'
+        + '<div class="s-meta"><span>添加人 ' + esc(s.added_by || '—') + '</span><span>· ID ' + esc(s.series_id) + '</span></div>'
+        + (s.last_error ? '<div class="s-err">' + esc(s.last_error) + '</div>' : '')
+        + '<div class="s-acts">'
+        + '<button class="btn small" type="button" data-act="sync" data-id="' + esc(s.series_id) + '">同步本季</button>'
+        + '<button class="btn small danger" type="button" data-act="remove" data-id="' + esc(s.series_id) + '" data-title="' + esc(s.title || '') + '">移除本季</button>'
+        + '</div></div>';
     }).join('');
   }
 
+  function renderModal() {
+    var modal = $('#showModal');
+    if (!state.modalKey) { modal.hidden = true; return; }
+    if (!state.data) return;
+    var groups = buildGroups(state.data.tracked || []);
+    var g = null;
+    for (var i = 0; i < groups.length; i++) { if (groups[i].key === state.modalKey) { g = groups[i]; break; } }
+    if (!g) { closeModal(); return; }
+    var seasons = g.seasons;
+    var totalEps = seasons.reduce(function (n, s) { return n + (Number(s.episode_count) || 0); }, 0);
+    var anyErr = seasons.some(function (s) { return !!s.last_error; });
+    var anyOngoing = seasons.some(function (s) { return s.status && s.status !== '完结'; });
+    var cover = safeUrl(g.cover);
+    $('#detailCover').innerHTML = '<span>红果短剧</span>' + (cover ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(cover) + '" alt="" onerror="this.style.display=\'none\'">' : '');
+    var cats = (g.categories || []).slice(0, 6).map(function (c) { return '<span class="tag">' + esc(c) + '</span>'; }).join('');
+    $('#detailInfo').innerHTML = '<div class="detail-title">' + esc(g.title || '未命名') + '</div>'
+      + '<div class="detail-tags"><span class="tag brand">' + seasons.length + ' 季</span><span class="tag">共 ' + totalEps + ' 集</span>'
+      + (anyOngoing ? '<span class="tag air">连载中</span>' : '<span class="tag ok">已完结</span>')
+      + (anyErr ? '<span class="tag fail">有错误</span>' : '')
+      + (g.copyright ? '<span class="tag">' + esc(g.copyright) + '</span>' : '') + cats + '</div>'
+      + '<div class="detail-folder">📁 ' + esc(g.folder || '—') + '</div>';
+    var sids = seasons.map(function (s) { return s.series_id; }).join(',');
+    $('#detailActions').innerHTML = '<button class="btn small primary" type="button" data-act="sync-show" data-sids="' + esc(sids) + '">同步整部剧</button>'
+      + '<button class="btn small" type="button" data-act="close">关闭</button>';
+    $('#detailSeasons').innerHTML = seasonTilesHtml(seasons);
+    modal.hidden = false;
+  }
+  function openModal(key) {
+    state.modalKey = String(key || '');
+    renderModal();
+  }
+  function closeModal() {
+    state.modalKey = '';
+    $('#showModal').hidden = true;
+  }
+
+  // ---------- 错误 / 配置 / 统计 ----------
   function renderErrors(list) {
     var box = $('#errList');
     $('#errHint').textContent = list && list.length ? ('· ' + list.length + ' 条') : '· 暂无';
@@ -413,45 +660,39 @@
       return '<li><div class="e-head">HTTP ' + esc(e.status) + (e.code ? ' · ' + esc(e.code) : '') + ' · vid ' + esc(e.vid) + ' · ' + esc(fmt(e.at)) + '</div><div>' + esc(e.detail || '') + '</div></li>';
     }).join('');
   }
-
   function render(s) {
     state.data = s;
-    // stats
     var groups = buildGroups(s.tracked || []);
     var totalEps = (s.tracked || []).reduce(function (n, t) { return n + (Number(t.episode_count) || 0); }, 0);
-    var activeN = (s.current_task_id ? 1 : 0) + (Number(s.queued_count) || 0);
     $('#stShows').textContent = groups.length;
     $('#stSeasons').textContent = (s.tracked || []).length + ' 季';
     $('#stEps').textContent = totalEps;
-    $('#stQueue').textContent = activeN;
-    $('#stQueueSub').textContent = activeN ? '正在处理 / 排队中' : (s.sync_interval_min ? ('定时每 ' + s.sync_interval_min + ' 分钟') : '空闲 · 手动同步');
     $('#stErr').textContent = (s.recent_play_errors || []).length;
-    // config
     $('#kLibrary').textContent = s.library_dir || '—';
     $('#kBase').textContent = s.stream_base_url || '（未配置：请在 compose 设置 EMBY_STREAM_BASE_URL）';
     $('#kQuality').textContent = s.quality || '—';
     $('#kInterval').textContent = s.sync_interval_min ? ('每 ' + s.sync_interval_min + ' 分钟检查已入库且未完结的剧') : '已关闭（仅手动同步）';
     $('#kEmby').textContent = s.emby_notify_enabled ? '已配置（库有变化时自动通知 Emby 刷新）' : '未配置（同步后请到 Emby 手动扫描媒体库）';
+    renderQueue(s);
     renderTracked(s.tracked || []);
-    renderTasks(s.tasks || [], s.current_task_id || '');
     renderErrors(s.recent_play_errors || []);
+    if (state.modalKey) renderModal();
   }
 
+  // ---------- 轮询与实时计时 ----------
   function schedule(ms) {
     clearTimeout(state.timer);
     state.timer = setTimeout(function () { loadStatus(true); }, ms || 8000);
   }
-
   function loadStatus(silent) {
     if (state.loading) return Promise.resolve();
     state.loading = true;
     return api('/api/emby/status').then(function (s) {
       state.loading = false;
-      var key = JSON.stringify([s.tracked, s.tasks, s.recent_play_errors, s.current_task_id, s.queued_count]);
-      // 仅当数据变化或首次加载时重绘，避免轮询闪烁 / 打断选中文字
+      var key = JSON.stringify([s.tracked, s.tasks, s.recent_play_errors, s.current_task_id, s.queue_ids, s.queued_count]);
       if (!silent || key !== state.lastJson) { state.lastJson = key; render(s); }
       var active = !!s.current_task_id || (Number(s.queued_count) || 0) > 0;
-      schedule(active ? 1800 : 8000);
+      schedule(active ? 1200 : 8000);
     }).catch(function (e) {
       state.loading = false;
       if (e && e.message === '未登录') return;
@@ -459,11 +700,23 @@
       schedule(8000);
     });
   }
+  function tickLive() {
+    var s = state.data;
+    if (!s || !s.current_task_id) return;
+    var t = (s.tasks || []).find(function (x) { return x.id === s.current_task_id; });
+    if (!t || t.status !== 'running') return;
+    var st = calcStats(t);
+    var live = function (id, txt) { var el = document.getElementById(id); if (el) el.textContent = txt; };
+    live('qLiveElapsed', fmtDur(st.elapsedSec));
+    live('qLiveSpeed', liveSpeedText(st));
+    live('qLiveEta', liveEtaText(st));
+  }
 
   function afterOp(promise, okMsg) {
     promise.then(function (j) {
       if (j && j.skipped) toast(j.message || '所选短剧都已入库，已跳过');
-      else if (j && j.task) toast(okMsg + '：已提交任务 ' + j.task.id + '，可在下方队列查看进度');
+      else if (j && j.task) toast(okMsg + '：已提交任务 ' + j.task.id + '，进度见上方同步队列');
+      else if (j && !j.task && j.ok) toast(okMsg + '：已提交同步任务');
       else toast(okMsg + '：已提交');
       return loadStatus(false);
     }).catch(function (e) { toast((e && e.message ? e.message : String(e)) || '操作失败', true); loadStatus(false); });
@@ -478,13 +731,19 @@
     if (!b) return;
     state.taskFilter = b.getAttribute('data-f') || 'all';
     Array.prototype.forEach.call($('#taskFilter').querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
-    if (state.data) renderTasks(state.data.tasks || [], state.data.current_task_id || '');
+    if (state.data) renderQueue(state.data);
   });
-
-  $('#trackedList').addEventListener('click', function (ev) {
-    var b = ev.target.closest ? ev.target.closest('button[data-act]') : null;
-    if (!b) return;
+  $('#btnToggleHistory').addEventListener('click', function () {
+    state.showHistory = !state.showHistory;
+    if (state.data) renderQueue(state.data);
+  });
+  $('#showGrid').addEventListener('click', function (ev) {
+    var btn = ev.target.closest ? ev.target.closest('button.show-card-mini[data-group]') : null;
+    if (btn) openModal(btn.getAttribute('data-group'));
+  });
+  function handleShowAction(b) {
     var act = b.getAttribute('data-act');
+    if (act === 'close') { closeModal(); return; }
     if (act === 'sync') {
       afterOp(api('/api/emby/sync', { method: 'POST', body: { series_id: b.getAttribute('data-id') } }), '单季同步');
     } else if (act === 'sync-show') {
@@ -496,8 +755,14 @@
       if (!window.confirm('确定移除「' + b.getAttribute('data-title') + '」吗？' + (del ? '\n同时会删除该季已生成的 STRM / NFO / 海报文件（同剧其它季不受影响）。' : '\n只移除记录，已生成的文件保留。'))) return;
       afterOp(api('/api/emby/series/' + b.getAttribute('data-id') + '?delete=' + (del ? '1' : '0'), { method: 'DELETE' }), '移除');
     }
+  }
+  $('#showModal').addEventListener('click', function (ev) {
+    if (ev.target === $('#showModal')) { closeModal(); return; }
+    var b = ev.target.closest ? ev.target.closest('button[data-act]') : null;
+    if (b) handleShowAction(b);
   });
-  $('#tasks').addEventListener('click', function (ev) {
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && !$('#showModal').hidden) closeModal(); });
+  $('#queueHistory').addEventListener('click', function (ev) {
     var b = ev.target.closest ? ev.target.closest('button[data-act="retry"]') : null;
     if (!b) return;
     afterOp(api('/api/emby/tasks/' + b.getAttribute('data-task') + '/retry', { method: 'POST', body: {} }), '重试任务');
@@ -510,6 +775,7 @@
   $('#btnLogout').addEventListener('click', function () {
     api('/api/auth/logout', { method: 'POST' }).catch(function () {}).finally(function () { location.replace('/login'); });
   });
+  setInterval(tickLive, 1000);
 
   api('/api/auth/me').then(function (j) {
     if (!j.user || j.user.role !== 'admin') { location.replace('/'); return; }

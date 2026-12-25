@@ -603,7 +603,12 @@ class Server {
         : (Array.isArray(p.season_ids) && p.season_ids.length > 0 ? p.season_ids : [p.series_id]);
       const ids = [...new Set(rawList.map((x) => String(x === undefined || x === null ? '' : x).trim()).filter((x) => x !== ''))];
       if (ids.length === 0) { Res.fail(req, res, 400, '缺少 series_id / series_ids'); return; }
-      const r = this.emby.enqueueAddShow(ids, { baseUrl: ctx.baseUrl, createdBy: ctx.createdBy, title: p.title || '' });
+      const r = this.emby.enqueueAddShow(ids, {
+        baseUrl: ctx.baseUrl,
+        createdBy: ctx.createdBy,
+        title: p.title || '',
+        titles: p.titles && typeof p.titles === 'object' && !Array.isArray(p.titles) ? p.titles : undefined,
+      });
       if (r && r.task) Log.info(`管理员 ${ctx.createdBy} 提交整剧入库任务 ${r.task.id}：${ids.length} 部（选 ${ids.join(',')}）`);
       Res.json(req, res, 200, Object.assign({ ok: true }, r));
       return;
