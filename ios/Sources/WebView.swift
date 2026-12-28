@@ -21,6 +21,8 @@ struct WebView: UIViewRepresentable {
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.allowsPictureInPictureMediaPlayback = true
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+        // 避免长按播放器画面时系统弹出链接预览/数据探测器菜单，干扰长按倍速手势
+        configuration.dataDetectorTypes = []
         // 默认 WKWebsiteDataStore.default()，登录 Cookie / localStorage 持久化。
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
@@ -31,6 +33,8 @@ struct WebView: UIViewRepresentable {
         // 铺满全屏，安全区交给网页自己的 env(safe-area-inset-*) 处理。
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.allowsBackForwardNavigationGestures = true
+        webView.allowsLinkPreview = false
+        webView.scrollView.delaysContentTouches = false
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
         context.coordinator.observe(webView)
