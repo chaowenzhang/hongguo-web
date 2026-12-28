@@ -1,7 +1,7 @@
 # ================================================================
 #  构建 iOS 无签名 IPA（果壳剧场外壳）
 #
-#  触发：feat/ios-shell 分支上改动 ios/** 或本 workflow；也支持手动触发
+#  触发：feat/ios-shell / feat/hongguo-ui 分支上改动 ios/** 或本 workflow；也支持手动触发
 #  产物：GuokeTheater-unsigned.ipa（未签名，需在 Windows 用 Sideloadly
 #        配合免费 Apple ID 签名后安装到 iPhone）
 #
@@ -15,16 +15,16 @@ name: iOS Unsigned IPA
 
 on:
   push:
-    branches: [feat/ios-shell]
+    branches: [feat/ios-shell, feat/hongguo-ui]
     paths:
       - 'ios/**'
       - '.github/workflows/ios-unsigned.yml'
   workflow_dispatch:
     inputs:
       runner:
-        description: 'macOS runner 标签（可选，默认 macos-15）'
+        description: 'macOS runner 标签（可选，默认 macos-26-intel）'
         type: string
-        default: 'macos-15'
+        default: 'macos-26-intel'
 
 permissions:
   contents: read
@@ -33,8 +33,8 @@ jobs:
   build-unsigned-ipa:
     name: 构建无签名 IPA
     # 2026-12 期间 GitHub 托管 macOS runner 容量紧张，排队 15 分钟无机器
-    # 会被取消。默认用具体版本标签 macos-15，手动触发时可换其他标签重试。
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    # 会被取消。默认用实测可分配的 Intel 标签 macos-26-intel，手动触发时可换其他标签重试。
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 30
 
     steps:
