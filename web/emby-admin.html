@@ -2,7 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fff8f5">
+<meta name="color-scheme" content="light">
 <title>Emby 入库管理 · 红果短剧</title>
 <style>
   :root {
@@ -195,6 +197,55 @@
     .show-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>
+
+<style>
+/* 红果风暖白主题覆盖 */
+:root { --bg:#fff8f5; --panel:#ffffff; --panel2:#fff3ee; --line:#f1e4df; --fg:#1f1a1a; --muted:#8d7f7b; --fg-dim:#5c5151; --brand:#ff4d3a; --brand2:#ff7a3d; --ok:#22a06b; --warn:#d97706; --err:#e5484d; --info:#e5694a; }
+body { background: radial-gradient(680px 320px at 85% -10%, #ffe4da 0%, transparent 60%), var(--bg) !important; color: var(--fg); }
+.wrap { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+.page-head { margin-bottom: 14px; }
+.head-title h1 { font-weight: 900; }
+.btn { background: var(--panel2); border-color: var(--line); color: var(--fg); border-radius: 999px; }
+.btn:hover:not(:disabled) { border-color: #ffc7b7; background: #ffe9e1; }
+.btn.primary { background: linear-gradient(96deg, var(--brand), var(--brand2)); color: #fff; box-shadow: 0 5px 14px rgba(255,77,58,.22); }
+.btn.danger { color: #c2412d; border-color: #ffd2c4; background: #fff1eb; }
+.panel, .stat { background: var(--panel); border-color: var(--line); border-radius: 18px; box-shadow: 0 4px 16px rgba(180,80,60,.06); }
+.stat strong { color: var(--brand); }
+.stat.accent strong { color: var(--brand); }
+.stat.err strong { color: var(--err); }
+.search-field input, .select { background: #fff7f4; border-color: var(--line); border-radius: 12px; color: var(--fg); }
+.search-field input:focus, .select:focus { border-color: var(--brand); }
+.seg { background: var(--panel2); border-color: var(--line); border-radius: 999px; }
+.seg button.on { background: #fff; color: var(--brand); }
+.q-bar { background: #ffe7df; }
+.q-stat, .season-tile { background: var(--panel2); border-color: var(--line); }
+.sc-poster, .detail-cover { background: linear-gradient(150deg, #ffe0d6, #ffd0c0); color: #c98f80; box-shadow: none; }
+.q-wait-item, .task, .errlist li { background: var(--panel2); border-color: var(--line); }
+.tag { border-color: var(--line); }
+.tag.ok { color: var(--ok); border-color: #bfe8d4; background: #edf9f2; }
+.tag.air { color: var(--warn); border-color: #f5d9a8; background: #fff7e8; }
+.tag.run { color: var(--brand); border-color: #ffd2c4; background: #fff1eb; }
+.tag.fail { color: var(--err); border-color: #ffd0cf; background: #fff0ef; }
+.tag.brand { color: var(--brand); border-color: #ffd2c4; background: #fff1eb; }
+.modal { background: rgba(40, 20, 16, .45); }
+.show-detail-card { background: var(--panel); border-color: var(--line); }
+.toast { background: rgba(28,20,20,.92); border: 0; color: #fff; border-radius: 999px; }
+.q-current { background: linear-gradient(180deg, #fff3ee, #fffaf7); border-color: #ffd9cc; }
+.q-wait-pos, .s-badge { background: #fff0eb; color: var(--brand); }
+.task .t-err, .errlist .e-head { color: var(--err); }
+.check, .muted, .hint, .q-wait-meta, .sc-sub, .detail-folder, .s-meta, .q-msg { color: var(--muted); }
+.page-head .btn, .head-actions .btn { min-height: 36px; }
+@media (max-width: 760px) {
+  .page-head { gap: 8px 10px; }
+  .head-title h1 { font-size: 21px; }
+  .head-actions { width: 100%; }
+  .head-actions .btn { flex: 1 1 auto; }
+  .toolbar-row { gap: 8px; }
+  .stats { gap: 8px; }
+  .stat { padding: 12px; border-radius: 15px; }
+  .panel { padding: 13px; border-radius: 16px; }
+}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -204,7 +255,7 @@
       <p class="sub">整剧多季合并入库 · 实时同步队列 · 入库短剧卡片与季详情</p>
     </div>
     <div class="head-actions">
-      <button class="btn small" id="btnUsers" type="button">👥 账号管理</button>
+      <button class="btn small" id="btnUsers" type="button">号 · 账号管理</button>
       <button class="btn small" id="btnHome" type="button">← 返回首页</button>
       <button class="btn small" id="btnLogout" type="button">退出登录</button>
     </div>
@@ -220,7 +271,7 @@
   <section class="panel">
     <div class="toolbar-row">
       <div class="search-field">
-        <span class="ico">🔍</span>
+        <span class="ico">⌕</span>
         <input id="q" type="search" placeholder="搜索剧名 / 季名 / series_id / 制作方…" autocomplete="off">
       </div>
       <select id="statusFilter" class="select" aria-label="按状态筛选">
@@ -572,11 +623,11 @@
       ? ('共 ' + allGroups.length + ' 部剧 / ' + list.length + ' 季' + (groups.length !== allGroups.length ? ('，当前显示 ' + groups.length + ' 部') : '') + ' · 点击卡片查看各季与管理')
       : '';
     if (!list || !list.length) {
-      box.innerHTML = '<div class="empty" style="grid-column:1/-1"><span class="big">📺</span>还没有已入库的短剧。<br>管理员在任意短剧播放页点「加入 Emby」，或在首页/榜单点顶栏 ☑ 批量选择剧集入库（自动加入每部剧的全部季）。</div>';
+      box.innerHTML = '<div class="empty" style="grid-column:1/-1"><span class="big">▤</span>还没有已入库的短剧。<br>管理员在任意短剧播放页点「加入 Emby」，或在首页/榜单点顶栏 ☑ 批量选择剧集入库（自动加入每部剧的全部季）。</div>';
       return;
     }
     if (!groups.length) {
-      box.innerHTML = '<div class="empty" style="grid-column:1/-1"><span class="big">🔍</span>没有匹配的短剧。<br>试试清空搜索词或切换筛选条件。</div>';
+      box.innerHTML = '<div class="empty" style="grid-column:1/-1"><span class="big">⌕</span>没有匹配的短剧。<br>试试清空搜索词或切换筛选条件。</div>';
       return;
     }
     box.innerHTML = groups.map(function (g) {
