@@ -20,6 +20,11 @@ on:
       - 'ios/**'
       - '.github/workflows/ios-unsigned.yml'
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'macOS runner 标签（可选，默认 macos-15）'
+        type: string
+        default: 'macos-15'
 
 permissions:
   contents: read
@@ -27,9 +32,9 @@ permissions:
 jobs:
   build-unsigned-ipa:
     name: 构建无签名 IPA
-    # 固定 Intel macOS 15 runner：2026-12 期间 macos-latest（macOS 26 arm64）
-    # 排队容量紧张，常出现 15 分钟无 runner 后被取消；x64 池更稳定。
-    runs-on: macos-15-intel
+    # 2026-12 期间 GitHub 托管 macOS runner 容量紧张，排队 15 分钟无机器
+    # 会被取消。默认用具体版本标签 macos-15，手动触发时可换其他标签重试。
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 30
 
     steps:
