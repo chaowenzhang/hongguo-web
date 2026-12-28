@@ -179,3 +179,9 @@ vite.config.ts.timestamp-*
 
 # 剧集下载产物（download/<剧名>/第N集.mp4），运行时生成
 /download/
+
+# ---------- iOS 外壳 ----------
+# XcodeGen 生成的工程文件与构建产物不入库（由 ios-unsigned.yml 在 CI 现场生成）
+/ios/build/
+/ios/*.xcodeproj/
+/ios/Sources/Info.plist

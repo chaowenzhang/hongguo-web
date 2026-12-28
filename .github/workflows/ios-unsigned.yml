@@ -1,0 +1,122 @@
+# ================================================================
+#  构建 iOS 无签名 IPA（果壳剧场外壳）
+#
+#  触发：feat/ios-shell 分支上改动 ios/** 或本 workflow；也支持手动触发
+#  产物：GuokeTheater-unsigned.ipa（未签名，需在 Windows 用 Sideloadly
+#        配合免费 Apple ID 签名后安装到 iPhone）
+#
+#  说明：
+#   1. 只读代码、不发布 Release，权限只要 contents: read。
+#   2. 工程文件由 XcodeGen 在 CI 现场从 ios/project.yml 生成，不入库。
+#   3. 打包后用 unzip / file / plutil 做基本结构校验，再上传 artifact。
+# ================================================================
+
+name: iOS Unsigned IPA
+
+on:
+  push:
+    branches: [feat/ios-shell]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-unsigned.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-unsigned-ipa:
+    name: 构建无签名 IPA
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 显示 Xcode 版本
+        run: xcodebuild -version
+
+      - name: 安装 XcodeGen
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: 生成 Xcode 工程
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: 构建无签名 App
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project GuokeTheater.xcodeproj \
+            -scheme GuokeTheater \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: 打包 IPA
+        run: |
+          set -euo pipefail
+          APP="ios/build/Build/Products/Release-iphoneos/GuokeTheater.app"
+          if [ ! -d "$APP" ]; then
+            echo "::error::未找到构建产物 $APP"
+            exit 1
+          fi
+          rm -rf Payload GuokeTheater-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry GuokeTheater-unsigned.ipa Payload
+          rm -rf Payload
+          ls -lh GuokeTheater-unsigned.ipa
+
+      - name: 校验 IPA 结构
+        run: |
+          set -euo pipefail
+          IPA="GuokeTheater-unsigned.ipa"
+          echo "IPA 大小: $(du -h "$IPA" | cut -f1)"
+
+          echo "--- zip 关键条目 ---"
+          unzip -l "$IPA" | grep -E 'Payload/GuokeTheater\.app/(GuokeTheater|Info\.plist)$'
+          unzip -l "$IPA" | grep -q 'Payload/GuokeTheater.app/GuokeTheater$'
+          unzip -l "$IPA" | grep -q 'Payload/GuokeTheater.app/Info.plist$'
+
+          rm -rf ipa-check
+          mkdir -p ipa-check
+          unzip -q "$IPA" -d ipa-check
+          BIN="ipa-check/Payload/GuokeTheater.app/GuokeTheater"
+          PLIST="ipa-check/Payload/GuokeTheater.app/Info.plist"
+
+          echo "--- 主二进制 ---"
+          file "$BIN"
+          file "$BIN" | grep -q 'Mach-O.*arm64'
+
+          echo "--- Info.plist ---"
+          plutil -p "$PLIST"
+          plutil -p "$PLIST" | grep -q '"CFBundleIdentifier" => "com.chaowenzhang.hongguo"'
+          plutil -p "$PLIST" | grep -q '"CFBundleDisplayName" => "果壳剧场"'
+          plutil -p "$PLIST" | grep -q '"MinimumOSVersion" => "17.0"'
+          if plutil -p "$PLIST" | grep -Eq 'NSAppTransportSecurity|NSAllowsArbitraryLoads|NSExceptionDomains|NSAllowsLocalNetworking'; then
+            echo "::error::Info.plist 中发现意外的 ATS / 本地网络配置"
+            exit 1
+          fi
+          echo "ATS 例外检查: 通过（无 NSAppTransportSecurity）"
+          rm -rf ipa-check
+
+      - name: 上传 IPA artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: GuokeTheater-unsigned-ipa
+          path: GuokeTheater-unsigned.ipa
+          retention-days: 14
+          if-no-files-found: error
