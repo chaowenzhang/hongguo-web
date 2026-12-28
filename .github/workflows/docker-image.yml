@@ -63,6 +63,7 @@ jobs:
           set -euo pipefail
           VERSION="${{ steps.ver.outputs.version }}"
           docker build --platform linux/amd64 \
+            --provenance=false --sbom=false \
             -t "zhangcw/hongguo-web:${VERSION}" \
             -t "ghcr.io/chaowenzhang/hongguo-web:${VERSION}" \
             -t "ghcr.io/chaowenzhang/hongguo-web:latest" \
@@ -71,13 +72,21 @@ jobs:
             --format 'Os={{.Os}} Architecture={{.Architecture}} Id={{.Id}}'
 
       - name: 推送 GHCR
+        id: push
         run: |
-          set -euo pipefail
+          set -uo pipefail
           VERSION="${{ steps.ver.outputs.version }}"
-          docker push "ghcr.io/chaowenzhang/hongguo-web:${VERSION}"
-          docker push "ghcr.io/chaowenzhang/hongguo-web:latest"
+          if docker push "ghcr.io/chaowenzhang/hongguo-web:${VERSION}" \
+            && docker push "ghcr.io/chaowenzhang/hongguo-web:latest"; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            echo "GHCR 推送成功"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::GHCR 推送被拒绝（已有 package 权限或归属限制）；继续导出离线 tar artifact 供飞牛主机 docker load 使用"
+          fi
 
       - name: 输出镜像 digest
+        if: steps.push.outputs.ok == 'true'
         run: |
           set -euo pipefail
           VERSION="${{ steps.ver.outputs.version }}"
