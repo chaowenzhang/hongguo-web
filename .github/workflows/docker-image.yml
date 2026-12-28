@@ -1,0 +1,130 @@
+# ================================================================
+#  构建并发布 Docker 镜像（linux/amd64）
+#
+#  触发：feat/hongguo-ui（或 main）上改动 web/**、server/**、Dockerfile、
+#        docker-entrypoint.sh、package.json 或本 workflow；也支持手动触发。
+#  产物：
+#    - 推送 ghcr.io/chaowenzhang/hongguo-web:<version> 与 :latest
+#    - 同时上传可离线导入的 hongguo-web-<version>-amd64.tar.gz artifact
+#  说明：
+#    - 仅用 Linux runner（ubuntu-latest），不占用 macOS runner。
+#    - 版本号唯一来源为 package.json。
+#    - artifact 保留 14 天，供飞牛主机 docker load 使用。
+# ================================================================
+
+name: Build Docker Image
+
+on:
+  push:
+    branches: [feat/hongguo-ui, main]
+    paths:
+      - 'web/**'
+      - 'server/**'
+      - 'Dockerfile'
+      - 'docker-entrypoint.sh'
+      - 'package.json'
+      - '.github/workflows/docker-image.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-push:
+    name: 构建并推送 Docker 镜像
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 读取版本号
+        id: ver
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "镜像版本: ${VERSION}"
+
+      - name: 设置 Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: 登录 GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 构建镜像（linux/amd64）
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.ver.outputs.version }}"
+          docker build --platform linux/amd64 \
+            -t "zhangcw/hongguo-web:${VERSION}" \
+            -t "ghcr.io/chaowenzhang/hongguo-web:${VERSION}" \
+            -t "ghcr.io/chaowenzhang/hongguo-web:latest" \
+            .
+          docker image inspect "zhangcw/hongguo-web:${VERSION}" \
+            --format 'Os={{.Os}} Architecture={{.Architecture}} Id={{.Id}}'
+
+      - name: 推送 GHCR
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.ver.outputs.version }}"
+          docker push "ghcr.io/chaowenzhang/hongguo-web:${VERSION}"
+          docker push "ghcr.io/chaowenzhang/hongguo-web:latest"
+
+      - name: 输出镜像 digest
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.ver.outputs.version }}"
+          echo "--- RepoDigests ---"
+          docker image inspect "ghcr.io/chaowenzhang/hongguo-web:${VERSION}" \
+            --format '{{range .RepoDigests}}{{println .}}{{end}}' || true
+          echo "--- Registry manifest ---"
+          docker buildx imagetools inspect "ghcr.io/chaowenzhang/hongguo-web:${VERSION}" || true
+
+      - name: 导出镜像 tar.gz
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.ver.outputs.version }}"
+          docker save "zhangcw/hongguo-web:${VERSION}" | gzip -1 > "hongguo-web-${VERSION}-amd64.tar.gz"
+          ls -lh "hongguo-web-${VERSION}-amd64.tar.gz"
+
+      - name: 校验导出 tar 与镜像内容
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.ver.outputs.version }}"
+          TAR="hongguo-web-${VERSION}-amd64.tar.gz"
+          # 先删掉本地 tag，再 docker load，确认 tar 本身可恢复镜像
+          docker rmi "zhangcw/hongguo-web:${VERSION}"
+          docker load -i "$TAR"
+          echo "--- 重新导入后的镜像信息 ---"
+          docker image inspect "zhangcw/hongguo-web:${VERSION}" \
+            --format 'Os={{.Os}} Architecture={{.Architecture}} Id={{.Id}}'
+          ARCH="$(docker image inspect "zhangcw/hongguo-web:${VERSION}" --format '{{.Architecture}}')"
+          OS="$(docker image inspect "zhangcw/hongguo-web:${VERSION}" --format '{{.Os}}')"
+          test "$OS" = "linux"
+          test "$ARCH" = "amd64"
+          echo "--- 检查镜像内前端文件 ---"
+          docker run --rm --entrypoint sh "zhangcw/hongguo-web:${VERSION}" -c '
+            set -eu
+            test -f /app/web/hongguo.css
+            test -f /app/web/app.js
+            test -f /app/web/index.html
+            grep -q "hongguo.css" /app/web/index.html
+            grep -q "bottomNav" /app/web/index.html
+            grep -q "hgChrome" /app/web/index.html
+            echo "镜像内 UI 文件检查通过: web/hongguo.css, web/app.js, index.html(红果风 UI)"
+          '
+
+      - name: 上传镜像 tar.gz artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: hongguo-web-image-${{ steps.ver.outputs.version }}
+          path: hongguo-web-${{ steps.ver.outputs.version }}-amd64.tar.gz
+          retention-days: 14
+          if-no-files-found: error
