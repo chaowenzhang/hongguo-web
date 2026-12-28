@@ -121,7 +121,8 @@ struct WebView: UIViewRepresentable {
         private func shouldIgnore(_ error: Error) -> Bool {
             let ns = error as NSError
             if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return true }
-            if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorFrameLoadInterruptedByPolicyChange { return true }
+            // 102 = NSURLErrorFrameLoadInterruptedByPolicyChange（Swift 未导出该常量）
+            if ns.domain == NSURLErrorDomain && ns.code == 102 { return true }
             if ns.domain == "WebKitErrorDomain" && ns.code == 102 { return true }
             return false
         }
