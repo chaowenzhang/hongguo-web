@@ -1,0 +1,81 @@
+# ================================================================
+#  Codemagic 备选构建配置：iOS 无签名 IPA（果壳剧场外壳）
+#
+#  用法：用户用 GitHub 账号登录 https://codemagic.io/ ，添加本仓库，
+#  选择 feat/ios-shell 分支，使用本 workflow 手动启动构建；
+#  构建完成后在构建页面下载 GuokeTheater-unsigned.ipa 产物。
+#  免费个人版每月 250 分钟 Mac mini M2，不强制绑卡。
+# ================================================================
+
+workflows:
+  ios-unsigned-ipa:
+    name: GuokeTheater unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    scripts:
+      - name: Show Xcode version
+        script: xcodebuild -version
+
+      - name: Install XcodeGen
+        script: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        script: |
+          set -euo pipefail
+          cd ios
+          xcodegen generate
+
+      - name: Build unsigned app
+        script: |
+          set -o pipefail
+          cd ios
+          xcodebuild \
+            -project GuokeTheater.xcodeproj \
+            -scheme GuokeTheater \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package and verify IPA
+        script: |
+          set -euo pipefail
+          APP="ios/build/Build/Products/Release-iphoneos/GuokeTheater.app"
+          if [ ! -d "$APP" ]; then
+            echo "未找到构建产物 $APP"
+            exit 1
+          fi
+          rm -rf Payload GuokeTheater-unsigned.ipa ipa-check
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry GuokeTheater-unsigned.ipa Payload
+          rm -rf Payload
+          ls -lh GuokeTheater-unsigned.ipa
+
+          unzip -l GuokeTheater-unsigned.ipa | grep -E 'Payload/GuokeTheater\.app/(GuokeTheater|Info\.plist)$'
+          mkdir -p ipa-check
+          unzip -q GuokeTheater-unsigned.ipa -d ipa-check
+          BIN="ipa-check/Payload/GuokeTheater.app/GuokeTheater"
+          PLIST="ipa-check/Payload/GuokeTheater.app/Info.plist"
+          file "$BIN"
+          plutil -p "$PLIST"
+          if plutil -p "$PLIST" | grep -Eq 'NSAppTransportSecurity|NSAllowsArbitraryLoads|NSExceptionDomains|NSAllowsLocalNetworking'; then
+            echo "Info.plist 中发现意外的 ATS / 本地网络配置"
+            exit 1
+          fi
+          echo "ATS 例外检查: 通过"
+          rm -rf ipa-check
+
+    artifacts:
+      - GuokeTheater-unsigned.ipa
