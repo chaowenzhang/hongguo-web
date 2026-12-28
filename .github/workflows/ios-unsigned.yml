@@ -27,7 +27,9 @@ permissions:
 jobs:
   build-unsigned-ipa:
     name: 构建无签名 IPA
-    runs-on: macos-latest
+    # 固定 Intel macOS 15 runner：2026-12 期间 macos-latest（macOS 26 arm64）
+    # 排队容量紧张，常出现 15 分钟无 runner 后被取消；x64 池更稳定。
+    runs-on: macos-15-intel
     timeout-minutes: 30
 
     steps:
