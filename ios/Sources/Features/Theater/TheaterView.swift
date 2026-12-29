@@ -93,6 +93,7 @@ struct TheaterView: View {
     }
 }
 
+@MainActor
 private func seenText(_ drama: HGDrama, library: UserLibraryStore) -> String? {
     guard let ep = library.lastEpisode(for: drama.seriesID), ep > 1 else { return nil }
     return "看到第 \(ep) 集"

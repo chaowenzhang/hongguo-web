@@ -626,7 +626,7 @@ final class PlayerViewModel {
                 }
             }
         }
-        return [AVURLAssetHTTPHeaderFieldsKey: headers]
+        return ["AVURLAssetHTTPHeaderFieldsKey": headers]
     }
 
     private func activateAudioSession() {

@@ -116,6 +116,11 @@ struct ShimmerBlock: View {
     var cornerRadius: CGFloat = 12
     var height: CGFloat? = nil
     @State private var phase: CGFloat = -1
+
+    init(cornerRadius: CGFloat = 12, height: CGFloat? = nil) {
+        self.cornerRadius = cornerRadius
+        self.height = height
+    }
     var body: some View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             .fill(Color(hex: 0xF4E6E0))
