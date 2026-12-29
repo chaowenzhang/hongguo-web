@@ -109,7 +109,7 @@ struct DownloadsView: View {
                             Label("重试失败", systemImage: "arrow.clockwise")
                                 .font(.system(size: 12.5, weight: .bold)).foregroundStyle(.white)
                                 .padding(.horizontal, 14).frame(height: 34)
-                                .background(Color.hgBrandGradient, in: Capsule())
+                                .background(Color.hgBrand, in: Capsule())
                         }
                         .buttonStyle(PressableButtonStyle(scale: 0.95))
                         .disabled(busyIDs.contains(entry.id))

@@ -54,7 +54,7 @@ struct PlayerHostView: View {
                             .buttonStyle(.plain)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 24).padding(.vertical, 11)
-                            .background(Color.hgBrandGradient, in: Capsule())
+                            .background(Color.hgBrand, in: Capsule())
                     }
                 }
             case .loaded(let items, let startIndex, let epNumbers, let title, let cover, let copyright):
@@ -68,7 +68,6 @@ struct PlayerHostView: View {
                         library.touchHistory(sid: request.seriesID, title: title, cover: cover, ep: ep, total: epNumbers.count, copyright: copyright)
                     }
                 )
-                .ignoresSafeArea()
             }
         }
         .preferredColorScheme(.dark)

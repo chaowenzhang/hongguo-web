@@ -54,7 +54,7 @@ struct DramaDetailSheet: View {
                                         .font(.system(size: 13.5, weight: .bold))
                                         .foregroundStyle(library.isFavorite(sid) ? Color.white : Color.hgBrand)
                                         .padding(.horizontal, 14).padding(.vertical, 9)
-                                        .background(library.isFavorite(sid) ? AnyShapeStyle(Color.hgBrandGradient) : AnyShapeStyle(Color.hgSurface), in: Capsule())
+                                        .background(library.isFavorite(sid) ? AnyShapeStyle(Color.hgBrand) : AnyShapeStyle(Color.hgSurface), in: Capsule())
                                         .overlay(Capsule().strokeBorder(Color.hgBrand.opacity(library.isFavorite(sid) ? 0 : 0.35), lineWidth: 1))
                                 }
                                 .buttonStyle(PressableButtonStyle(scale: 0.94))
@@ -105,7 +105,7 @@ struct DramaDetailSheet: View {
                                     .font(.system(size: 13.5, weight: .bold))
                                     .foregroundStyle(embyTracked ? Color.white : Color.hgBrand)
                                     .frame(maxWidth: .infinity).frame(height: 42)
-                                    .background(embyTracked ? AnyShapeStyle(Color.hgBrandGradient) : AnyShapeStyle(Color(hex: 0xFFF0EB)), in: Capsule())
+                                    .background(embyTracked ? AnyShapeStyle(Color.hgBrand) : AnyShapeStyle(Color(hex: 0xFFF0EB)), in: Capsule())
                             }
                             .buttonStyle(PressableButtonStyle(scale: 0.97))
                             .disabled(embyBusy)
@@ -238,57 +238,58 @@ struct HomeFeedView: View {
     @State private var embyBusyID: String?
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .top) {
-                Color.hgPlayerBg.ignoresSafeArea()
-                if loading {
-                    feedSkeleton
-                } else if let errorMessage {
-                    VStack {
-                        Spacer()
-                        HGErrorBanner(message: errorMessage) { Task { await load(force: true) } }
-                        Spacer()
-                    }
-                } else if items.isEmpty {
-                    VStack {
-                        Spacer()
-                        HGEmptyState(icon: "film", title: "暂无推荐内容", subtitle: "下拉或点击重试")
-                        Spacer()
-                    }
-                } else {
-                    ScrollView(.vertical, showsIndicators: false) {
-                        LazyVStack(spacing: 0) {
-                            ForEach(items) { drama in
-                                let idx = items.firstIndex(where: { $0.id == drama.id }) ?? 0
-                                FeedCardView(
-                                    drama: drama,
-                                    index: idx,
-                                    total: items.count,
-                                    isFavorite: library.isFavorite(drama.seriesID),
-                                    seenEpisode: library.lastEpisode(for: drama.seriesID),
-                                    isAdmin: session.isAdmin,
-                                    embyBusy: embyBusyID == drama.seriesID,
-                                    onPlay: { openPlayer(drama, startEpisode: nil) },
-                                    onSelectEpisode: { ep in openPlayer(drama, startEpisode: ep) },
-                                    onDetail: { detailDrama = drama },
-                                    onFavorite: { toggleFavorite(drama) },
-                                    onShare: { shareDrama = drama },
-                                    onEmby: { Task { await addEmby(drama) } }
-                                )
-                                .frame(width: geo.size.width, height: geo.size.height)
-                                .id(drama.id)
-                            }
+        VStack(spacing: 0) {
+            header
+            GeometryReader { geo in
+                ZStack {
+                    Color.hgPlayerBg
+                    if loading {
+                        feedLoading
+                    } else if let errorMessage {
+                        VStack {
+                            Spacer()
+                            HGErrorBanner(message: errorMessage, retry: { Task { await load(force: true) } })
+                            Spacer()
                         }
-                        .scrollTargetLayout()
+                    } else if items.isEmpty {
+                        VStack {
+                            Spacer()
+                            HGEmptyState(icon: "film", title: "暂无推荐内容", subtitle: "稍后重试")
+                            Spacer()
+                        }
+                    } else {
+                        ScrollView(.vertical, showsIndicators: false) {
+                            LazyVStack(spacing: 0) {
+                                ForEach(items) { drama in
+                                    let idx = items.firstIndex(where: { $0.id == drama.id }) ?? 0
+                                    FeedCardView(
+                                        drama: drama,
+                                        index: idx,
+                                        total: items.count,
+                                        isFavorite: library.isFavorite(drama.seriesID),
+                                        seenEpisode: library.lastEpisode(for: drama.seriesID),
+                                        isAdmin: session.isAdmin,
+                                        embyBusy: embyBusyID == drama.seriesID,
+                                        onPlay: { openPlayer(drama, startEpisode: nil) },
+                                        onDetail: { detailDrama = drama },
+                                        onFavorite: { toggleFavorite(drama) },
+                                        onShare: { shareDrama = drama },
+                                        onEmby: { Task { await addEmby(drama) } }
+                                    )
+                                    .frame(width: geo.size.width, height: geo.size.height)
+                                    .id(drama.id)
+                                }
+                            }
+                            .scrollTargetLayout()
+                        }
+                        .scrollTargetBehavior(.paging)
+                        .scrollPosition(id: $currentID)
                     }
-                    .scrollTargetBehavior(.paging)
-                    .scrollPosition(id: $currentID)
-                    .ignoresSafeArea()
                 }
-
-                topBar
             }
+            .clipShape(RoundedRectangle(cornerRadius: 0))
         }
+        .background(Color.hgBg.ignoresSafeArea())
         .task { if items.isEmpty { await load(force: false) } }
         .sheet(isPresented: $showSearch) {
             SearchSheetView()
@@ -304,49 +305,43 @@ struct HomeFeedView: View {
         }
         .overlay(alignment: .bottom) {
             if let toastText {
-                HGToastView(text: toastText).padding(.bottom, 96).transition(.opacity)
+                HGToastView(text: toastText).padding(.bottom, 24).transition(.opacity)
             }
         }
         .animation(.easeInOut(duration: 0.2), value: toastText)
     }
 
-    private var topBar: some View {
+    private var header: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 7) {
-                BrandMark(size: 28)
-                Text("果壳剧场")
-                    .font(.system(size: 17, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-            }
-            .padding(.horizontal, 11)
-            .frame(height: 38)
-            .hgGlassCapsule(interactive: false)
+            BrandMark(size: 28)
+            BrandTitle(size: 19)
             Spacer()
             Button {
-                Haptics.impact(.light, intensity: 0.5)
+                Haptics.impact(.light, intensity: 0.4)
                 showSearch = true
             } label: {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.hgText)
                     .frame(width: 38, height: 38)
-                    .hgGlassCapsule(interactive: true)
+                    .background(Color.hgSurfaceSoft, in: Circle())
             }
             .buttonStyle(PressableButtonStyle(scale: 0.92))
             .accessibilityLabel("搜索")
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .padding(.top, 6)
+        .padding(.bottom, 10)
     }
 
-    private var feedSkeleton: some View {
+    private var feedLoading: some View {
         VStack(spacing: 12) {
-            Spacer()
-            ShimmerBlock(cornerRadius: 20).frame(height: 120).opacity(0.25).padding(.horizontal, 20)
-            Spacer()
+            ProgressView().tint(Color.hgBrand)
+            Text("正在加载推荐…")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.white.opacity(0.7))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.hgPlayerBg.ignoresSafeArea())
     }
 
     private func load(force: Bool) async {
@@ -411,7 +406,6 @@ private struct FeedCardView: View {
     let isAdmin: Bool
     let embyBusy: Bool
     let onPlay: () -> Void
-    let onSelectEpisode: (Int) -> Void
     let onDetail: () -> Void
     let onFavorite: () -> Void
     let onShare: () -> Void
@@ -419,72 +413,84 @@ private struct FeedCardView: View {
 
     var body: some View {
         GeometryReader { geo in
-            ZStack(alignment: .bottom) {
+            ZStack {
                 HGCover(urlString: bestCover)
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
 
-                LinearGradient(colors: [.black.opacity(0.42), .clear, .clear, .black.opacity(0.86)], startPoint: .top, endPoint: .bottom)
-                    .allowsHitTesting(false)
+                LinearGradient(
+                    stops: [
+                        .init(color: .black.opacity(0.28), location: 0.0),
+                        .init(color: .clear, location: 0.22),
+                        .init(color: .clear, location: 0.48),
+                        .init(color: .black.opacity(0.55), location: 0.72),
+                        .init(color: .black.opacity(0.92), location: 1.0)
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+                .allowsHitTesting(false)
 
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(spacing: 0) {
                     HStack {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 5) {
                             Circle().fill(Color.hgBrand).frame(width: 6, height: 6)
-                            Text("正在热播").font(.system(size: 11.5, weight: .bold)).foregroundStyle(.white.opacity(0.92))
+                            Text("正在热播").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white.opacity(0.94))
                         }
-                        .padding(.horizontal, 11).frame(height: 28)
-                        .background(Color.black.opacity(0.34), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.8))
+                        .padding(.horizontal, 10).frame(height: 26)
+                        .background(Color.black.opacity(0.38), in: Capsule())
                         Spacer()
                         Text("\(index + 1) / \(total)")
                             .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.85))
-                            .padding(.horizontal, 9).frame(height: 26)
-                            .background(Color.black.opacity(0.3), in: Capsule())
+                            .foregroundStyle(.white.opacity(0.9))
+                            .padding(.horizontal, 9).frame(height: 24)
+                            .background(Color.black.opacity(0.34), in: Capsule())
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 62)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 12)
 
-                    Spacer()
+                    Spacer(minLength: 12)
 
-                    HStack(alignment: .bottom, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .bottom, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 7) {
                             Text(drama.title)
-                                .font(.system(size: 23, weight: .heavy, design: .rounded))
+                                .font(.system(size: 22, weight: .heavy, design: .rounded))
                                 .foregroundStyle(.white)
                                 .lineLimit(2)
-                                .shadow(color: .black.opacity(0.45), radius: 8, x: 0, y: 2)
-                            HStack(spacing: 6) {
-                                if let tag = drama.tags.first, !tag.isEmpty { HGPill(text: tag, highlighted: true, dark: true) }
+                                .shadow(color: .black.opacity(0.5), radius: 6, x: 0, y: 2)
+
+                            HStack(spacing: 5) {
+                                if let tag = drama.tags.first, !tag.isEmpty { HGPill(text: tag, dark: true) }
                                 if drama.episodeCount > 0 { HGPill(text: "\(drama.episodeCount)集", dark: true) }
                                 if let ep = seenEpisode, ep > 1 { HGPill(text: "看到第 \(ep) 集", dark: true) }
                             }
+
                             if !drama.abstract.isEmpty {
                                 Text(drama.abstract)
-                                    .font(.system(size: 12.8))
-                                    .foregroundStyle(.white.opacity(0.84))
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(.white.opacity(0.82))
                                     .lineLimit(2)
                                     .lineSpacing(2)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
+
                             Button(action: onPlay) {
-                                HStack(spacing: 7) {
-                                    Image(systemName: "play.fill").font(.system(size: 13, weight: .bold))
-                                    Text("立即观看").font(.system(size: 14.5, weight: .heavy))
+                                HStack(spacing: 6) {
+                                    Image(systemName: "play.fill").font(.system(size: 12, weight: .bold))
+                                    Text("立即观看").font(.system(size: 14, weight: .bold))
                                 }
                                 .foregroundStyle(.white)
-                                .padding(.horizontal, 20).frame(height: 42)
-                                .background(Color.hgBrandGradient, in: Capsule())
-                                .shadow(color: Color.hgBrand.opacity(0.4), radius: 12, x: 0, y: 7)
+                                .padding(.horizontal, 18).frame(height: 38)
+                                .background(Color.hgBrand, in: Capsule())
+                                .shadow(color: .black.opacity(0.25), radius: 8, x: 0, y: 4)
                             }
                             .buttonStyle(PressableButtonStyle(scale: 0.95))
                             .padding(.top, 2)
                         }
-                        Spacer(minLength: 58)
+                        Spacer(minLength: 6)
 
-                        VStack(spacing: 14) {
+                        VStack(spacing: 10) {
                             FeedRailButton(icon: isFavorite ? "star.fill" : "star", label: "追剧", active: isFavorite, action: onFavorite)
-                            FeedRailButton(icon: "list.bullet.rectangle", label: "选集", action: onPlay)
+                            FeedRailButton(icon: "list.bullet", label: "选集", action: onPlay)
                             FeedRailButton(icon: "info.circle", label: "详情", action: onDetail)
                             FeedRailButton(icon: "square.and.arrow.up", label: "分享", action: onShare)
                             if isAdmin {
@@ -492,25 +498,12 @@ private struct FeedCardView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 104)
-
-                    if index == 0 {
-                        HStack(spacing: 4) {
-                            Text("上滑切换下一部").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
-                            Image(systemName: "chevron.up").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.6))
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.bottom, 86)
-                    } else {
-                        Spacer().frame(height: 86)
-                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 16)
                 }
             }
             .contentShape(Rectangle())
-            .onTapGesture {
-                if geo.size.height > 0 { onPlay() }
-            }
+            .onTapGesture { onPlay() }
         }
     }
 
@@ -527,22 +520,20 @@ private struct FeedRailButton: View {
     let action: () -> Void
     var body: some View {
         Button {
-            Haptics.impact(.light, intensity: 0.55)
+            Haptics.impact(.light, intensity: 0.45)
             action()
         } label: {
-            VStack(spacing: 4) {
-                ZStack {
-                    Circle()
-                        .fill(active ? AnyShapeStyle(Color.hgBrandGradient) : AnyShapeStyle(Color.black.opacity(0.34)))
-                        .frame(width: 44, height: 44)
-                    Circle().strokeBorder(Color.white.opacity(active ? 0 : 0.18), lineWidth: 1).frame(width: 44, height: 44)
-                    Image(systemName: icon)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(active ? Color.white : Color.white)
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 38, height: 38)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 0.8))
+                .overlay(alignment: .topTrailing) {
+                    if active {
+                        Circle().fill(Color.hgBrand).frame(width: 8, height: 8).offset(x: 1, y: -1)
+                    }
                 }
-                Text(label).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
-                    .shadow(color: .black.opacity(0.5), radius: 3)
-            }
         }
         .buttonStyle(PressableButtonStyle(scale: 0.9))
         .accessibilityLabel(label)

@@ -71,7 +71,7 @@ struct MineView: View {
                     .font(.system(size: 11.5))
                     .foregroundStyle(Color.hgMuted)
                     .padding(.top, 4)
-                    .padding(.bottom, 104)
+                    .padding(.bottom, 20)
             }
             .padding(.horizontal, 14)
             .padding(.top, 8)
@@ -115,7 +115,7 @@ struct MineView: View {
         HStack(spacing: 14) {
             ZStack {
                 RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(Color.hgBrandGradient)
+                    .fill(Color.hgBrand)
                     .frame(width: 64, height: 64)
                     .shadow(color: Color.hgBrand.opacity(0.3), radius: 12, x: 0, y: 7)
                 Text(String(user.username.prefix(1)).uppercased())
@@ -378,7 +378,7 @@ struct ShareResolveSheet: View {
                             }
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity).frame(height: 44)
-                            .background(Color.hgBrandGradient, in: Capsule())
+                            .background(Color.hgBrand, in: Capsule())
                         }
                         .buttonStyle(PressableButtonStyle(scale: 0.97))
                         .disabled(busy)

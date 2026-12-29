@@ -139,7 +139,7 @@ struct SearchSheetView: View {
                     .font(.system(size: 13.5, weight: .bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 15).frame(height: 42)
-                    .background(Color.hgBrandGradient, in: Capsule())
+                    .background(Color.hgBrand, in: Capsule())
                     .shadow(color: Color.hgBrand.opacity(0.25), radius: 7, x: 0, y: 4)
             }
             .buttonStyle(PressableButtonStyle(scale: 0.94))

@@ -184,16 +184,17 @@ public struct PlayerScreen: View {
 
     @ViewBuilder
     private var hudOverlay: some View {
-        ZStack {
+        VStack {
             if let hud = model.hud {
                 PlayerHUDView(hud: hud)
-                    .padding(.horizontal, 20)
-                    .offset(y: verticalSizeClass == .compact ? -36 : -78)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
+                    .padding(.horizontal, 16)
+                    .padding(.top, verticalSizeClass == .compact ? 46 : 58)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.94)))
                     .allowsHitTesting(false)
             }
+            Spacer(minLength: 0)
         }
-        .animation(reduceMotion ? nil : .spring(duration: 0.32, bounce: 0.18), value: model.hud)
+        .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.15), value: model.hud)
     }
 
     private var chromeOverlay: some View {
@@ -207,8 +208,8 @@ public struct PlayerScreen: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: 12) {
-            PlayerCircleButton(icon: "chevron.left", size: 42, iconSize: 16) {
+        HStack(spacing: 10) {
+            PlayerCircleButton(icon: "chevron.left", size: 44, iconSize: 17) {
                 PlayerHaptics.light()
                 model.pause()
                 onClose()
@@ -233,16 +234,16 @@ public struct PlayerScreen: View {
                 icon: verticalSizeClass == .compact
                     ? "arrow.down.right.and.arrow.up.left"
                     : "arrow.up.left.and.arrow.down.right",
-                size: 42,
-                iconSize: 15
+                size: 44,
+                iconSize: 16
             ) {
                 PlayerHaptics.light()
                 toggleOrientation()
             }
             .accessibilityLabel(verticalSizeClass == .compact ? "竖屏播放" : "横屏播放")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
     }
 
     private var bottomBar: some View {
@@ -485,59 +486,41 @@ private struct PlayerHUDView: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 11) {
-                ZStack {
-                    Circle()
-                        .fill(isLockedStyle ? PlayerTheme.gold.opacity(0.2) : PlayerTheme.accent.opacity(0.28))
-                    Image(systemName: hud.icon)
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(isLockedStyle ? PlayerTheme.gold : Color.white)
-                }
-                .frame(width: 34, height: 34)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(hud.title)
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
+        VStack(spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: hud.icon)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(isLockedStyle ? PlayerTheme.gold : .white)
+                Text(hud.title)
+                    .font(.system(size: 13.5, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                if !hud.hint.isEmpty {
                     Text(hud.hint)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.75))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.66))
                         .lineLimit(1)
                 }
-                Spacer(minLength: 0)
             }
-
             if hud.showsProgress {
                 GeometryReader { geometry in
                     ZStack(alignment: .leading) {
+                        Capsule().fill(.white.opacity(0.18))
                         Capsule()
-                            .fill(.white.opacity(0.16))
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [PlayerTheme.gold, PlayerTheme.accent],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
+                            .fill(isLockedStyle ? PlayerTheme.gold : .white.opacity(0.9))
                             .frame(width: max(0, geometry.size.width * min(max(hud.progress, 0), 1)))
                     }
                 }
-                .frame(width: 176, height: 5)
+                .frame(width: 120, height: 3)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hud.progress)
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 14)
-        .frame(minWidth: 212, maxWidth: 290)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(.white.opacity(0.14), lineWidth: 0.8)
-        )
-        .shadow(color: .black.opacity(0.38), radius: 22, y: 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .fixedSize()
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.28), radius: 10, x: 0, y: 4)
     }
 }
 

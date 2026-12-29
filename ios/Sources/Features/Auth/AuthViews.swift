@@ -95,7 +95,7 @@ struct LoginView: View {
                         }
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity).frame(height: 50)
-                        .background(Color.hgBrandGradient, in: Capsule())
+                        .background(Color.hgBrand, in: Capsule())
                         .shadow(color: Color.hgBrand.opacity(0.3), radius: 14, x: 0, y: 8)
                     }
                     .buttonStyle(PressableButtonStyle(scale: 0.98))
@@ -216,7 +216,7 @@ struct SetupView: View {
                         }
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity).frame(height: 50)
-                        .background(Color.hgBrandGradient, in: Capsule())
+                        .background(Color.hgBrand, in: Capsule())
                         .shadow(color: Color.hgBrand.opacity(0.3), radius: 14, x: 0, y: 8)
                     }
                     .buttonStyle(PressableButtonStyle(scale: 0.98))

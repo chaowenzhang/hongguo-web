@@ -134,7 +134,7 @@ struct EmbyManagementView: View {
                     .font(.system(size: 13.5, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity).frame(height: 42)
-                    .background(Color.hgBrandGradient, in: Capsule())
+                    .background(Color.hgBrand, in: Capsule())
             }
             .buttonStyle(PressableButtonStyle(scale: 0.97))
             .disabled(acting)
@@ -207,7 +207,7 @@ struct EmbyManagementView: View {
                                 Button("重试") { Task { await retry(task) } }
                                     .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
                                     .padding(.horizontal, 12).padding(.vertical, 6)
-                                    .background(Color.hgBrandGradient, in: Capsule())
+                                    .background(Color.hgBrand, in: Capsule())
                                     .buttonStyle(.plain)
                                     .disabled(acting)
                             }

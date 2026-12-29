@@ -48,3 +48,27 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: YES
         SWIFT_STRICT_CONCURRENCY: minimal
+
+  GuokeTheaterTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    hostApplication: GuokeTheater
+    sources:
+      - path: Tests/CoreTests
+      - path: Tests/PlayerGestureTests
+    dependencies:
+      - target: GuokeTheater
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.chaowenzhang.hongguo.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  GuokeTheater:
+    build:
+      targets:
+        GuokeTheater: all
+    test:
+      targets:
+        - GuokeTheaterTests

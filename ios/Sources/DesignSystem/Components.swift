@@ -72,7 +72,7 @@ struct HGChannelChip: View {
                 .overlay(alignment: .bottom) {
                     if selected {
                         Capsule()
-                            .fill(Color.hgBrandGradient)
+                            .fill(Color.hgBrand)
                             .frame(width: 18, height: 3)
                             .offset(y: 4)
                     }
@@ -100,7 +100,7 @@ struct HGPrimaryButton: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .frame(height: 48)
-            .background(Color.hgBrandGradient, in: Capsule())
+            .background(Color.hgBrand, in: Capsule())
             .shadow(color: Color.hgBrand.opacity(0.28), radius: 12, x: 0, y: 7)
         }
         .buttonStyle(PressableButtonStyle(scale: 0.97))
@@ -168,7 +168,7 @@ struct HGErrorBanner: View {
                     .font(.system(size: 13.5, weight: .bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 24).padding(.vertical, 9)
-                    .background(Color.hgBrandGradient, in: Capsule())
+                    .background(Color.hgBrand, in: Capsule())
                     .buttonStyle(.plain)
             }
         }
@@ -269,7 +269,7 @@ struct HGPosterCard: View {
                                     .font(.system(size: 10.5, weight: .bold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 7).padding(.vertical, 3)
-                                    .background(Color.hgBrandGradient)
+                                    .background(Color.hgBrand)
                                     .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                                     .padding(6)
                             }

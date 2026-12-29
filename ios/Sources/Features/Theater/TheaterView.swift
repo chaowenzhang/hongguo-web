@@ -135,7 +135,7 @@ private struct RankGridView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.bottom, 110)
+            .padding(.bottom, 24)
         }
         .refreshable { await load(reset: true, refresh: true) }
         .task(id: board.rawValue) { await load(reset: true) }
@@ -229,7 +229,7 @@ private struct LatestGridView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.bottom, 110)
+            .padding(.bottom, 24)
         }
         .refreshable { await load(reset: true, refresh: true) }
         .task { await load(reset: true) }
@@ -365,7 +365,7 @@ private struct BrowseGridView: View {
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 16).frame(height: 36)
-                                .background(Color.hgBrandGradient, in: Capsule())
+                                .background(Color.hgBrand, in: Capsule())
                                 .shadow(color: Color.hgBrand.opacity(0.25), radius: 8, x: 0, y: 4)
                         }
                         .buttonStyle(PressableButtonStyle(scale: 0.95))
@@ -392,7 +392,7 @@ private struct BrowseGridView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.bottom, 110)
+            .padding(.bottom, 24)
         }
         .refreshable { await reloadAll() }
         .task { await reloadAll() }
