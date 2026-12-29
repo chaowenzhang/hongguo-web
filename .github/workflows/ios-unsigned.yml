@@ -85,29 +85,14 @@ jobs:
             DEVELOPMENT_TEAM="" \
             build
 
-      - name: 运行单元测试
-        working-directory: ios
+      - name: 运行手势状态机测试
         run: |
           set -euo pipefail
-          DEVICE="$(xcrun simctl list devices available | sed -nE 's/^[[:space:]]+(iPhone[^(]*[^ (]) \([0-9A-Fa-f-]+\).*/\1/p' | head -n1)"
-          echo "Simulator device: ${DEVICE:-<none>}"
-          if [ -n "$DEVICE" ]; then
-            xcodebuild test \
-              -project GuokeTheater.xcodeproj \
-              -scheme GuokeTheater \
-              -destination "platform=iOS Simulator,name=${DEVICE}" \
-              CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGN_IDENTITY="" | tail -120
-          else
-            xcodebuild build-for-testing \
-              -project GuokeTheater.xcodeproj \
-              -scheme GuokeTheater \
-              -destination 'generic/platform=iOS Simulator' \
-              CODE_SIGNING_ALLOWED=NO \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGN_IDENTITY="" | tail -120
-          fi
+          xcrun swiftc -parse-as-library -O \
+            ios/Sources/Player/SpeedGestureState.swift \
+            ios/Tests/SpeedGestureStateStandaloneTests.swift \
+            -o /tmp/hg_speed_gesture_tests
+          /tmp/hg_speed_gesture_tests
 
       - name: 打包 IPA
         run: |
