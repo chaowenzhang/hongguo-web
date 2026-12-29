@@ -1,45 +1,96 @@
 import SwiftUI
+import UIKit
 
 @main
 struct GuokeApp: App {
-    /// 默认服务器地址；用户在应用内更改地址后以 UserDefaults 中保存的为准。
-    static let defaultServerURL = "https://hg.kkgy.cc:2025/"
+    @State private var session: SessionStore
+    @State private var library: UserLibraryStore
+    @State private var downloads: DownloadTasksStore
+
+    @MainActor
+    init() {
+        _session = State(initialValue: SessionStore.shared)
+        _library = State(initialValue: UserLibraryStore())
+        _downloads = State(initialValue: DownloadTasksStore())
+    }
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
+                .environment(session)
+                .environment(library)
+                .environment(downloads)
+                .preferredColorScheme(.light)
+                .tint(Color.hgBrand)
         }
     }
 }
 
-enum ServerAddressStore {
-    static let defaultsKey = "serverURL"
+struct RootView: View {
+    @Environment(SessionStore.self) private var session
+    @State private var didBootstrap = false
 
-    static func load() -> URL {
-        if let saved = UserDefaults.standard.string(forKey: defaultsKey),
-           let url = validate(saved) {
-            return url
+    var body: some View {
+        ZStack {
+            Color.hgBg.ignoresSafeArea()
+            switch session.state {
+            case .checking:
+                splash
+            case .loggedOut:
+                LoginView()
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            case .loggedIn:
+                if session.requiresCredentialSetup, let user = session.user {
+                    SetupView(user: user)
+                        .transition(.opacity)
+                } else if let user = session.user {
+                    MainTabView(user: user)
+                        .transition(.opacity)
+                } else {
+                    splash
+                }
+            }
         }
-        return URL(string: GuokeApp.defaultServerURL)!
+        .animation(.easeInOut(duration: 0.25), value: session.state)
+        .task {
+            guard !didBootstrap else { return }
+            didBootstrap = true
+            await session.bootstrap()
+        }
     }
 
-    static func save(_ url: URL) {
-        UserDefaults.standard.set(url.absoluteString, forKey: defaultsKey)
-    }
-
-    /// 只接受 https:// 开头且 host 非空的地址。
-    static func validate(_ input: String) -> URL? {
-        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let components = URLComponents(string: trimmed),
-              components.scheme?.lowercased() == "https",
-              let host = components.host, !host.isEmpty,
-              let url = components.url,
-              url.scheme?.lowercased() == "https",
-              url.host?.isEmpty == false
-        else {
-            return nil
+    private var splash: some View {
+        VStack(spacing: 16) {
+            BrandMark(size: 64)
+            BrandTitle(size: 25)
+            ProgressView().tint(Color.hgBrand).padding(.top, 6)
         }
-        return url
+    }
+}
+
+struct BrandMark: View {
+    var size: CGFloat = 34
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+            .fill(Color.hgBrandGradient)
+            .frame(width: size, height: size)
+            .overlay(
+                Image(systemName: "play.fill")
+                    .font(.system(size: size * 0.42, weight: .bold))
+                    .foregroundStyle(.white)
+                    .offset(x: size * 0.03)
+            )
+            .shadow(color: Color.hgBrand.opacity(0.3), radius: size * 0.22, x: 0, y: size * 0.14)
+    }
+}
+
+struct BrandTitle: View {
+    var size: CGFloat = 20
+    var body: some View {
+        Text("果壳剧场")
+            .font(.system(size: size, weight: .heavy, design: .rounded))
+            .foregroundStyle(
+                LinearGradient(colors: [Color(hex: 0xFF3B2F), Color(hex: 0xFF7A3D)], startPoint: .leading, endPoint: .trailing)
+            )
     }
 }
