@@ -159,8 +159,8 @@
   /* errors */
   .err-details summary { cursor: pointer; display: flex; align-items: center; gap: 8px; list-style: none; user-select: none; }
   .err-details summary::-webkit-details-marker { display: none; }
-  .err-details summary::before { content: '▸'; color: var(--muted); transition: transform .15s; display: inline-block; }
-  .err-details[open] summary::before { transform: rotate(90deg); }
+  .err-details summary::before { content: ''; width: 6px; height: 6px; border-right: 1.8px solid var(--muted); border-bottom: 1.8px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; display: inline-block; margin-right: 2px; }
+  .err-details[open] summary::before { transform: rotate(45deg); }
   .err-details summary h2 { font-size: 16px; margin: 0; }
   .errlist { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 8px; }
   .errlist li { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; font-size: 13px; }
@@ -246,18 +246,58 @@ body { background: radial-gradient(680px 320px at 85% -10%, #ffe4da 0%, transpar
   .panel { padding: 13px; border-radius: 16px; }
 }
 </style>
+<style>
+/* V2 统一图标与质感 */
+.ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: inline-block; vertical-align: middle; flex: none; pointer-events: none; }
+.ic-sm { width: 15px; height: 15px; stroke-width: 1.9; }
+.brand-mark { width: 36px; height: 36px; border-radius: 12px; background: linear-gradient(135deg, #ff4b3e, #ff8a3d); color: #fff; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 6px 16px rgba(255, 75, 62, .28); flex: none; }
+.brand-mark .ic { width: 22px; height: 22px; }
+.page-head .head-title { display: flex; align-items: flex-start; gap: 12px; flex-wrap: nowrap; }
+.page-head .head-title > div { min-width: 0; flex: 1; }
+.page-head .sub { margin-top: 2px; }
+.btn .ic { width: 15px; height: 15px; }
+.btn { border-radius: 999px !important; font-weight: 700; padding: 8px 14px; transition: transform .12s, background .18s, border-color .18s, filter .18s !important; }
+.btn:active { transform: scale(.96); }
+.btn.primary { box-shadow: 0 6px 16px rgba(255, 75, 62, .25); }
+input, select { border-radius: 13px !important; font-size: 16px; }
+button, a, input, select { -webkit-tap-highlight-color: transparent; }
+input:focus, select:focus { box-shadow: 0 0 0 3px rgba(255, 75, 62, .12); }
+html, body { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+input, select, textarea { -webkit-user-select: text; user-select: text; }
+.section-head h2, h1 { letter-spacing: -.3px; }
+.panel { box-shadow: 0 6px 22px rgba(160, 70, 50, .07) !important; }
+</style>
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+<symbol id="i-logo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.4v7.2a.7.7 0 0 0 1.1.6l5.5-3.6a.7.7 0 0 0 0-1.2L11.1 7.8a.7.7 0 0 0-1.1.6Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.5-3 2.8-4.8 5.5-4.8s5 1.8 5.5 4.8"/><path d="M16 5.8a3 3 0 0 1 0 5.6"/><path d="M17.2 14.6c1.8.5 3 2 3.3 4.1"/></symbol>
+<symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></symbol>
+<symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4.5H7.5A1.5 1.5 0 0 0 6 6v12a1.5 1.5 0 0 0 1.5 1.5H14"/><path d="M10 12h10"/><path d="m16.5 8.5 3.5 3.5-3.5 3.5"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.2h-4.2"/></symbol>
+<symbol id="i-check-square" viewBox="0 0 24 24"><rect x="3.8" y="3.8" width="16.4" height="16.4" rx="4"/><path d="m8 12.2 2.7 2.7 5.5-5.6"/></symbol>
+<symbol id="i-tv" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12.5" rx="2.5"/><path d="m10 9 4 2.5-4 2.5z" fill="currentColor" stroke="none"/><path d="M8 20.5h8"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15"/><path d="M9 7V4.8h6V7"/><path d="M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4l.8-12"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="3.5"/><path d="m10.6 13 8.4-8.4"/><path d="m15.5 8 2.5 2.5"/><path d="m18 5.5 2.5 2.5"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></symbol>
+<symbol id="i-plus-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></symbol>
+</svg>
 <div class="wrap">
   <header class="page-head">
     <div class="head-title">
-      <h1>Emby 入库管理</h1>
+      <span class="brand-mark"><svg class="ic" aria-hidden="true"><use href="#i-logo"></use></svg></span>
+      <div><h1>Emby 入库管理</h1>
       <p class="sub">整剧多季合并入库 · 实时同步队列 · 入库短剧卡片与季详情</p>
+      </div>
     </div>
     <div class="head-actions">
-      <button class="btn small" id="btnUsers" type="button">号 · 账号管理</button>
-      <button class="btn small" id="btnHome" type="button">← 返回首页</button>
-      <button class="btn small" id="btnLogout" type="button">退出登录</button>
+      <button class="btn small" id="btnUsers" type="button"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-users"></use></svg>账号管理</button>
+      <button class="btn small" id="btnHome" type="button"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-arrow-left"></use></svg>返回首页</button>
+      <button class="btn small" id="btnLogout" type="button"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-logout"></use></svg>退出登录</button>
     </div>
   </header>
 
@@ -271,7 +311,7 @@ body { background: radial-gradient(680px 320px at 85% -10%, #ffe4da 0%, transpar
   <section class="panel">
     <div class="toolbar-row">
       <div class="search-field">
-        <span class="ico">⌕</span>
+        <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg></span>
         <input id="q" type="search" placeholder="搜索剧名 / 季名 / series_id / 制作方…" autocomplete="off">
       </div>
       <select id="statusFilter" class="select" aria-label="按状态筛选">
@@ -286,7 +326,7 @@ body { background: radial-gradient(680px 320px at 85% -10%, #ffe4da 0%, transpar
         <option value="title">按剧名</option>
         <option value="seasons">季数最多</option>
       </select>
-      <button class="btn" id="btnReload" type="button">刷新</button>
+      <button class="btn" id="btnReload" type="button"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-refresh"></use></svg>刷新</button>
       <button class="btn" id="btnSyncUpdate" type="button" title="只检查已入库且未完结的剧">检查更新</button>
       <button class="btn primary" id="btnSyncAll" type="button">全部强制同步</button>
     </div>
@@ -540,7 +580,7 @@ body { background: radial-gradient(680px 320px at 85% -10%, #ffe4da 0%, transpar
         + '<div class="q-stats">' + liveParts.join('') + '</div>'
         + '</div>';
     } else {
-      activeBox.innerHTML = '<div class="queue-idle">' + (waiting.length ? '当前没有正在处理的任务，下一项即将开始…' : '✅ 当前没有正在处理的任务') + '</div>';
+      activeBox.innerHTML = '<div class="queue-idle">' + (waiting.length ? '当前没有正在处理的任务，下一项即将开始…' : '<svg class="ic ic-sm" aria-hidden="true"><use href="#i-check"></use></svg> 当前没有正在处理的任务') + '</div>';
     }
 
     // 排队列表
@@ -623,11 +663,11 @@ body { background: radial-gradient(680px 320px at 85% -10%, #ffe4da 0%, transpar
       ? ('共 ' + allGroups.length + ' 部剧 / ' + list.length + ' 季' + (groups.length !== allGroups.length ? ('，当前显示 ' + groups.length + ' 部') : '') + ' · 点击卡片查看各季与管理')
       : '';
     if (!list || !list.length) {
-      box.innerHTML = '<div class="empty" style="grid-column:1/-1"><span class="big">▤</span>还没有已入库的短剧。<br>管理员在任意短剧播放页点「加入 Emby」，或在首页/榜单点顶栏 ☑ 批量选择剧集入库（自动加入每部剧的全部季）。</div>';
+      box.innerHTML = '<div class="empty" style="grid-column:1/-1"><span class="big"><svg class="ic" aria-hidden="true"><use href="#i-tv"></use></svg></span>还没有已入库的短剧。<br>管理员在任意短剧播放页点「加入 Emby」，或在首页/榜单使用批量选择剧集入库（自动加入每部剧的全部季）。</div>';
       return;
     }
     if (!groups.length) {
-      box.innerHTML = '<div class="empty" style="grid-column:1/-1"><span class="big">⌕</span>没有匹配的短剧。<br>试试清空搜索词或切换筛选条件。</div>';
+      box.innerHTML = '<div class="empty" style="grid-column:1/-1"><span class="big"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg></span>没有匹配的短剧。<br>试试清空搜索词或切换筛选条件。</div>';
       return;
     }
     box.innerHTML = groups.map(function (g) {
@@ -686,7 +726,7 @@ body { background: radial-gradient(680px 320px at 85% -10%, #ffe4da 0%, transpar
       + (anyOngoing ? '<span class="tag air">连载中</span>' : '<span class="tag ok">已完结</span>')
       + (anyErr ? '<span class="tag fail">有错误</span>' : '')
       + (g.copyright ? '<span class="tag">' + esc(g.copyright) + '</span>' : '') + cats + '</div>'
-      + '<div class="detail-folder">📁 ' + esc(g.folder || '—') + '</div>';
+      + '<div class="detail-folder"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-folder"></use></svg> ' + esc(g.folder || '—') + '</div>';
     var sids = seasons.map(function (s) { return s.series_id; }).join(',');
     $('#detailActions').innerHTML = '<button class="btn small primary" type="button" data-act="sync-show" data-sids="' + esc(sids) + '">同步整部剧</button>'
       + '<button class="btn small" type="button" data-act="close">关闭</button>';

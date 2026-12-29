@@ -3,46 +3,67 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#fff8f5">
+<meta name="theme-color" content="#fff9f6">
 <meta name="color-scheme" content="light">
 <title>登录 · 果壳剧场</title>
 <style>
-  :root { --bg:#fff8f5; --panel:#ffffff; --line:#f1e4df; --fg:#1f1a1a; --muted:#8d7f7b; --brand:#ff4d3a; --brand2:#ff7a3d; --soft:#fff1eb; }
-  * { box-sizing: border-box; }
+  :root { --bg:#fff9f6; --panel:#ffffff; --line:#f0e3dd; --fg:#1f1818; --muted:#9b8d89; --dim:#5f5452; --brand:#ff4b3e; --brand2:#ff8a3d; --soft:#fff3ee; --err:#e5484d; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; }
-  body { margin: 0; background: radial-gradient(680px 380px at 50% -8%, #ffe1d6 0%, transparent 62%), var(--bg); color: var(--fg);
-    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-    display: flex; align-items: center; justify-content: center; padding: 22px 18px max(22px, env(safe-area-inset-bottom)); }
-  .box { width: 100%; max-width: 380px; background: var(--panel); border: 1px solid var(--line); border-radius: 24px; padding: 28px 22px 22px; box-shadow: 0 18px 50px rgba(180, 70, 50, .14); }
-  .logo { display: flex; align-items: center; gap: 11px; margin-bottom: 8px; }
-  .logo .mark { width: 44px; height: 44px; border-radius: 14px; background: linear-gradient(135deg, var(--brand), var(--brand2)); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 22px; color: #fff; box-shadow: 0 8px 18px rgba(255, 77, 58, .3); }
-  h1 { font-size: 21px; margin: 0; font-weight: 900; letter-spacing: .2px; }
-  .sub { color: var(--muted); font-size: 13px; margin: 0 0 18px; }
-  .warn { background: #fff1eb; border: 1px solid #ffd2c4; color: #c2412d; border-radius: 12px; padding: 10px 12px; font-size: 13px; margin-bottom: 6px; }
-  label { display: block; font-size: 13px; color: var(--muted); margin: 14px 4px 6px; font-weight: 600; }
-  input { width: 100%; background: #fff7f4; border: 1.5px solid var(--line); color: var(--fg); border-radius: 13px; padding: 12px 13px; font: inherit; outline: none; transition: .15s; }
-  input:focus { border-color: var(--brand); background: #fff; box-shadow: 0 0 0 3px rgba(255, 77, 58, .12); }
-  input[readonly] { color: var(--muted); background: #f6efec; }
-  button { width: 100%; margin-top: 20px; border: 0; border-radius: 999px; padding: 12px 14px; font: inherit; font-weight: 800; font-size: 15px; color: #fff;
-    background: linear-gradient(96deg, var(--brand), var(--brand2)); cursor: pointer; box-shadow: 0 8px 20px rgba(255, 77, 58, .28); }
-  button:active { transform: scale(.985); }
-  button:disabled { opacity: .6; cursor: not-allowed; }
-  .msg { min-height: 20px; margin-top: 10px; font-size: 13px; color: #e5484d; text-align: center; }
-  .hint { color: var(--muted); font-size: 12.5px; margin-top: 14px; line-height: 1.65; }
-  a { color: var(--brand); text-decoration: none; }
+  body { margin: 0; background:
+      radial-gradient(720px 420px at 50% -12%, #ffe3d6 0%, transparent 62%),
+      radial-gradient(520px 320px at 110% 100%, #fff0e2 0%, transparent 60%),
+      var(--bg);
+    color: var(--fg);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px 18px max(24px, env(safe-area-inset-bottom));
+    -webkit-font-smoothing: antialiased;
+  }
+  .ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  .box { width: 100%; max-width: 390px; background: var(--panel); border: 1px solid rgba(240, 227, 221, .8); border-radius: 28px; padding: 30px 24px 24px; box-shadow: 0 24px 64px rgba(150, 60, 40, .16), 0 2px 6px rgba(150, 60, 40, .04); }
+  .logo { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .logo .mark { width: 48px; height: 48px; border-radius: 16px; background: linear-gradient(135deg, var(--brand), var(--brand2)); display: flex; align-items: center; justify-content: center; color: #fff; box-shadow: 0 10px 22px rgba(255, 75, 62, .32), inset 0 1px 0 rgba(255,255,255,.28); }
+  .logo .mark .ic { width: 26px; height: 26px; }
+  h1 { font-size: 22px; margin: 0; font-weight: 900; letter-spacing: -.4px; background: linear-gradient(100deg, #ff3b2f, #ff7d3f); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 22px 60px; }
+  label { display: block; font-size: 12.5px; color: var(--dim); margin: 14px 4px 7px; font-weight: 700; letter-spacing: .2px; }
+  .field { position: relative; }
+  .field .ic { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--muted); pointer-events: none; transition: color .18s; }
+  .field:focus-within .ic { color: var(--brand); }
+  input { width: 100%; height: 48px; background: #fff6f2; border: 1.5px solid var(--line); color: var(--fg); border-radius: 15px; padding: 0 14px 0 42px; font: inherit; font-size: 15px; outline: none; transition: border-color .18s, box-shadow .18s, background .18s; -webkit-user-select: text; user-select: text; }
+  input:focus { border-color: color-mix(in srgb, var(--brand) 60%, transparent); background: #fff; box-shadow: 0 0 0 4px rgba(255, 75, 62, .11); }
+  input::placeholder { color: #bbaaa5; }
+  button { width: 100%; height: 48px; margin-top: 22px; border: 0; border-radius: 999px; padding: 0 18px; font: inherit; font-weight: 800; font-size: 15px; letter-spacing: .4px; color: #fff;
+    background: linear-gradient(135deg, var(--brand), var(--brand2)); cursor: pointer; box-shadow: 0 10px 24px rgba(255, 75, 62, .3), inset 0 1px 0 rgba(255, 255, 255, .28); transition: transform .12s, filter .18s; }
+  button:active { transform: scale(.98); }
+  button:hover { filter: brightness(1.03); }
+  button:disabled { opacity: .6; cursor: not-allowed; transform: none; }
+  .msg { min-height: 20px; margin-top: 10px; font-size: 13px; color: var(--err); text-align: center; font-weight: 600; }
+  .hint { color: var(--muted); font-size: 12px; margin: 14px 0 0; line-height: 1.65; background: var(--soft); border-radius: 13px; padding: 10px 12px; }
+  .hint b { color: var(--dim); font-weight: 700; }
 </style>
 </head>
 <body>
   <form class="box" id="form" autocomplete="on">
-    <div class="logo"><div class="mark">果</div><div><h1>果壳剧场</h1></div></div>
-    <p class="sub">请登录后使用。账号由管理员创建。</p>
+    <div class="logo">
+      <div class="mark"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.4 6.2v11.6a.8.8 0 0 0 1.2.7l9-5.8a.8.8 0 0 0 0-1.4l-9-5.8a.8.8 0 0 0-1.2.7Z" fill="currentColor" stroke="none"/></svg></div>
+      <div><h1>果壳剧场</h1></div>
+    </div>
+    <p class="sub">登录后继续你的短剧时光</p>
     <label for="u">用户名</label>
-    <input id="u" name="username" autocomplete="username" required autofocus>
+    <div class="field">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20.2c.7-3.4 3.5-5.4 7.2-5.4s6.5 2 7.2 5.4"/></svg>
+      <input id="u" name="username" autocomplete="username" placeholder="请输入用户名" required autofocus>
+    </div>
     <label for="p">密码</label>
-    <input id="p" name="password" type="password" autocomplete="current-password" required>
+    <div class="field">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+      <input id="p" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required>
+    </div>
     <button id="btn" type="submit">登录</button>
     <div class="msg" id="msg"></div>
-    <p class="hint">首次部署默认管理员为 admin / admin，登录后会强制重新设置用户名和密码。</p>
+    <p class="hint">首次部署默认管理员为 <b>admin / admin</b>，登录后会强制重新设置用户名和密码。</p>
   </form>
 <script>
 (function () {

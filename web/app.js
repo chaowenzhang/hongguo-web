@@ -51,6 +51,20 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  // 统一内联 SVG 图标（引用 index.html 中的 symbol sprite）
+  function icon(name, cls) {
+    return `<svg class="ic${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+  }
+
+  function skeletonGridHtml(n = 9) {
+    return `<div class="skeleton-grid" aria-busy="true" aria-label="加载中">${Array.from({ length: n }, () => (
+      '<div class="sk-card"><div class="sk-poster"></div><div class="sk-line"></div><div class="sk-line short"></div></div>'
+    )).join('')}</div>`;
+  }
+  function skeletonFeedHtml() {
+    return '<div class="skeleton-feed" aria-busy="true" aria-label="加载中"></div>';
+  }
+
   // ---------- 性能层:懒加载 / 虚拟滚动 / 预加载框架 ----------
   /*
    * Perf —— 图片懒加载 + 触底哨兵(虚拟滚动/无限加载)。
@@ -718,7 +732,7 @@
     document.querySelectorAll('.tab').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tab);
     });
-    view.innerHTML = '<div class="loading">加载中…</div>';
+    view.innerHTML = skeletonGridHtml(9);
     setStatus('请求中…');
     try {
       if (tab === 'home') await loadRank('recommend', '推荐榜', false, refresh);
@@ -1731,6 +1745,7 @@
 
   async function play(vid, opts) {
     if (!vid) return;
+    clearHgTransient(true);
     autoNextChromeSuppress = !!(opts && opts.auto);
     cancelNativeRetry();
     if (nativeRetryVid !== vid) { nativeRetryVid = vid; nativeRetryCount = 0; }
@@ -1972,13 +1987,13 @@
     const b = $('pEmbyBtn'); if (!b) return;
     if (b.hidden || embyState.seriesId !== ctx.seriesId) return;
     if (embyState.status === 'queued' || embyState.status === 'running') {
-      b.disabled = true; b.innerHTML = '<b>…</b><span>入库中</span>'; b.title = '后台正在加入整部剧的所有季，可在顶栏 📺 查看队列';
+      b.disabled = true; b.innerHTML = icon('tv') + '<span>入库中</span>'; b.title = '后台正在加入整部剧的所有季，可在顶部 Emby 管理查看队列';
     } else if (embyState.tracked) {
       // 已入库的剧不再允许点「加入」；重新同步请到 Emby 管理页操作
-      b.disabled = true; b.innerHTML = '<b>✓</b><span>已入库</span>';
-      b.title = '本季已加入 Emby 媒体库；如需重新同步，请到 Emby 管理页（顶栏 📺）操作';
+      b.disabled = true; b.innerHTML = icon('check-square') + '<span>已入库</span>';
+      b.title = '本季已加入 Emby 媒体库；如需重新同步，请到 Emby 管理页操作';
     } else {
-      b.disabled = false; b.innerHTML = '<b>＋</b><span>Emby</span>';
+      b.disabled = false; b.innerHTML = icon('tv') + '<span>Emby</span>';
       b.title = embyState.error ? ('上次入库失败：' + embyState.error + '（点击重试）') : '一键加入 Emby 媒体库（自动加入整部剧的所有季）';
     }
   }
@@ -2179,7 +2194,7 @@
       }
       const skippedN = Array.isArray(j && j.skipped_ids) ? j.skipped_ids.length : 0;
       toast('已提交批量入库任务（' + sids.length + ' 部' + (skippedN ? ('，跳过已入库 ' + skippedN + ' 部') : '')
-        + '），后台会自动加入每部剧的全部季，可在 📺 查看进度', 4200);
+        + '），后台会自动加入每部剧的全部季，可在 Emby 管理查看进度', 4200);
       exitBatchMode();
       refreshTrackedSet();
       setTimeout(refreshTrackedSet, 4000);
@@ -2548,7 +2563,7 @@
     const btn = $('pFavBtn');
     btn.classList.toggle('on', on);
     // 保留结构化标签（红果式右侧互动栏用图标+文案纵向排列）
-    btn.innerHTML = on ? '<b>★</b><span>已收藏</span>' : '<b>☆</b><span>追剧</span>';
+    btn.innerHTML = icon('star') + `<span>${on ? '已收藏' : '追剧'}</span>`;
     btn.title = on ? '已收藏，点击取消' : '收藏这部短剧';
   }
 
@@ -2673,7 +2688,7 @@
               <h4>${esc(s.title || '未命名')}</h4>
               <p class="muted">${meta}</p>
             </div>
-            <span class="season-play">▶</span>
+            <span class="season-play">${icon('play')}</span>
           </button>`;
         }).join('');
         body.querySelectorAll('.season-item').forEach((b) => {
@@ -2732,7 +2747,7 @@
     const box = $('libList');
     if (!list.length) {
       box.innerHTML = `<div class="empty"><span class="big">${
-        libKind === 'fav' ? '☆' : '🕘'}</span>${
+        icon(libKind === 'fav' ? 'star' : 'clock')}</span>${
         libKind === 'fav' ? '还没有收藏任何短剧' : '还没有播放记录'}</div>`;
       return;
     }
@@ -2915,7 +2930,7 @@
     });
     // 中央大按钮：始终随状态显示（播放中=暂停键 ❚❚，暂停=播放键 ▶），点按切换
     videoEl.addEventListener('pause', () => {
-      fpBig.hidden = false; fpBig.textContent = '▶';
+      fpBig.hidden = false; fpBig.innerHTML = icon('play');
       // 自动连播到下一集：原生适配器在 ended 之前会先发 pause，且换集缓冲期也可能报暂停，
       // 这些都不是用户主动暂停 —— 控制层与暂停键一律不弹，只保留下一集提示。
       if (autoNextChromeSuppress) { fpHide(); return; }
@@ -2926,7 +2941,7 @@
       fpShow();
     });
     videoEl.addEventListener('playing', () => {
-      fpBig.hidden = false; fpBig.textContent = '❚❚';
+      fpBig.hidden = false; fpBig.innerHTML = icon('pause');
       // 自动连播的新集开始播放：不弹控制层/暂停键，本次抑制到此结束，之后恢复常规显隐
       if (autoNextChromeSuppress) { autoNextChromeSuppress = false; fpHide(); return; }
       fpShow();
@@ -3247,7 +3262,7 @@
     setBottomNav('');
     state.view = 'search';
     document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
-    view.innerHTML = '<div class="loading">搜索中…</div>';
+    view.innerHTML = skeletonGridHtml(9);
     setStatus(`搜索「${q}」…`);
     try {
       const j = await api(`/search?q=${encodeURIComponent(q)}&limit=30`);
@@ -3256,7 +3271,7 @@
       view.innerHTML = `<div class="section-head"><h2>搜索「${esc(q)}」</h2>
         <span class="muted" id="searchCount">${items.length} 个结果</span></div>
         ${items.length ? `<div class="grid" id="grid">${items.map(cardTemplate).join('')}</div>`
-          : '<div class="empty"><span class="big">🔍</span>没有找到相关剧集</div>'}`;
+          : `<div class="empty"><span class="big">${icon('search')}</span>没有找到相关剧集</div>`}`;
       bindCards();
       setStatus(`搜索完成 · ${items.length} 个结果`, 'ok');
       // 无结果时不挂续页函数与「加载更多」卡片（网格本身也不存在）
@@ -3294,7 +3309,7 @@
     if (e && e.status === 401) return handle401();
     const msg = e && e.message ? e.message : String(e);
     setStatus('出错：' + msg, 'err');
-    view.innerHTML = `<div class="empty"><span class="big">⚠️</span>
+    view.innerHTML = `<div class="empty"><span class="big">${icon('info')}</span>
       <div>${esc(msg)}</div>
       <div class="muted" style="margin-top:8px">请确认后端已启动：<code>scripts\\start.bat</code></div></div>`;
     toast('请求失败：' + msg);
@@ -3617,25 +3632,26 @@
     const eps = item.episode_cnt ? `<span class="feed-pill">${esc(item.episode_cnt)}集</span>` : '';
     const abs = item.abstract ? `<p class="feed-abstract">${esc(item.abstract)}</p>` : '';
     const fav = LIB.isFav(String(item.series_id)) ? ' on' : '';
-    const adminBtn = isAdminRole() ? `<button class="feed-act feed-emby" data-act="emby" type="button"><b>＋</b>入库</button>` : '';
+    const adminBtn = isAdminRole() ? `<button class="feed-act feed-emby" data-act="emby" type="button"><span class="feed-act-ic">${icon('tv')}</span>入库</button>` : '';
     return `<article class="feed-card" data-sid="${sid}" data-vid="${esc(item.vid || '')}" data-idx="${idx}">
       ${bg}
-      <video class="feed-video" muted playsinline loop preload="none" disablepictureinpicture webkit-playsinline></video>
+      <video class="feed-video" muted playsinline webkit-playsinline loop preload="none" disablepictureinpicture disableremoteplayback></video>
       <div class="feed-shade"></div>
-      <div class="feed-topbar"><span class="feed-live-dot"><i></i> 正在热播</span><span>${idx + 1} / ${total}</span></div>
+      <div class="feed-topbar"><span class="feed-live-dot"><i></i> 正在热播</span><span class="feed-count">${idx + 1} / ${total}</span></div>
       <div class="feed-rail">
-        <button class="feed-act feed-fav${fav}" data-act="fav" type="button"><b>${fav ? '★' : '☆'}</b>追剧</button>
-        <button class="feed-act" data-act="ep" type="button"><b>▤</b>选集</button>
-        <button class="feed-act" data-act="detail" type="button"><b>ⓘ</b>详情</button>
-        <button class="feed-act" data-act="share" type="button"><b>↗</b>分享</button>
+        <button class="feed-act feed-fav${fav}" data-act="fav" type="button"><span class="feed-act-ic">${icon('star')}</span>追剧</button>
+        <button class="feed-act" data-act="ep" type="button"><span class="feed-act-ic">${icon('list')}</span>选集</button>
+        <button class="feed-act" data-act="detail" type="button"><span class="feed-act-ic">${icon('info')}</span>详情</button>
+        <button class="feed-act" data-act="share" type="button"><span class="feed-act-ic">${icon('share')}</span>分享</button>
         ${adminBtn}
       </div>
       <div class="feed-info">
         <h2 class="feed-title">${title}</h2>
         <div class="feed-meta">${tags}${eps}</div>
         ${abs}
-        <button class="feed-watch" type="button">▶ 立即观看</button>
+        <button class="feed-watch" type="button">${icon('play')}立即观看</button>
       </div>
+      ${idx === 0 ? `<div class="feed-swipe-hint">上滑切换下一部${icon('chevron-up')}</div>` : ''}
     </article>`;
   }
 
@@ -3645,7 +3661,7 @@
       const has = card.querySelector('.feed-emby');
       if (isAdminRole() && !has) {
         const rail = card.querySelector('.feed-rail');
-        if (rail) rail.insertAdjacentHTML('beforeend', '<button class="feed-act feed-emby" data-act="emby" type="button"><b>＋</b>入库</button>');
+        if (rail) rail.insertAdjacentHTML('beforeend', `<button class="feed-act feed-emby" data-act="emby" type="button"><span class="feed-act-ic">${icon('tv')}</span>入库</button>`);
       } else if (!isAdminRole() && has) has.remove();
     });
   }
@@ -3658,7 +3674,7 @@
     state.tab = 'home';
     setBottomNav('home');
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === 'home'));
-    view.innerHTML = '<div class="loading">加载中…</div>';
+    view.innerHTML = skeletonFeedHtml();
     setStatus('请求中…');
     try {
       const j = await api(`/rank?board=recommend&limit=30${refresh ? '&refresh=true' : ''}`);
@@ -3666,7 +3682,7 @@
       state.feedItems = items;
       state.items = items;
       if (!items.length) {
-        view.innerHTML = '<div class="empty"><span class="big">🎬</span>暂无推荐内容</div>';
+        view.innerHTML = `<div class="empty"><span class="big">${icon('clapper')}</span>暂无推荐内容</div>`;
         return;
       }
       const cards = items.map((it, i) => feedCardHtml(it, i, items.length)).join('');
@@ -3789,7 +3805,6 @@
       if (act === 'fav') {
         const on = LIB.toggleFav({ sid, title: item.title, cover: card.querySelector('.feed-bg')?.src || '', ep: 0, total: item.episode_cnt || 0, copyright: item.copyright || '' });
         actBtn.classList.toggle('on', on);
-        actBtn.querySelector('b').textContent = on ? '★' : '☆';
         toast(on ? '已加入追剧' : '已取消追剧');
       } else if (act === 'ep' || act === 'detail') {
         openSeries(sid, item.title || '', { copyright: item.copyright || '' });
@@ -3806,16 +3821,15 @@
       } else if (act === 'emby') {
         if (!isAdminRole()) return;
         actBtn.disabled = true;
-        const b = actBtn.querySelector('b');
-        if (b) b.textContent = '…';
+        actBtn.classList.add('is-loading');
         try {
           const r = await api('/api/emby/add', { method: 'POST', headers: embyHeaders(), body: JSON.stringify({ series_id: sid, title: item.title || '' }) });
           toast(r && r.skipped ? (r.message || '这部剧已全部加入 Emby') : '已提交入库任务，后台正在加入整部剧的所有赛季…');
-          if (b) b.textContent = '✓';
+          actBtn.classList.remove('is-loading');
           actBtn.classList.add('on');
         } catch (err) {
           toast('加入 Emby 失败：' + (err && err.message ? err.message : err));
-          if (b) b.textContent = '＋';
+          actBtn.classList.remove('is-loading');
           actBtn.disabled = false;
         }
       }
@@ -3843,36 +3857,36 @@
     const admin = u.role === 'admin';
     const favN = LIB.read('fav').length;
     const histN = LIB.read('history').length;
-    const item = (act, ico, label, extra = '') => `<button class="mine-row${extra}" type="button" data-mact="${act}"><span class="mine-ico">${ico}</span><span>${label}</span><span class="arrow">›</span></button>`;
+    const item = (act, ico, label, extra = '') => `<button class="mine-row${extra}" type="button" data-mact="${act}"><span class="mine-ico">${icon(ico)}</span><span class="mine-label">${label}</span><span class="arrow">${icon('chevron-right', 'ic-sm')}</span></button>`;
     view.innerHTML = `<div class="mine-wrap">
       <div class="mine-head">
         <div class="mine-avatar">${esc(String(name).slice(0, 1).toUpperCase())}</div>
-        <div>
+        <div class="mine-id">
           <div class="mine-name">${esc(name)} <span class="mine-role">${admin ? '管理员' : '普通用户'}</span></div>
-          <div class="mine-sub">果壳剧场 · 红果风短剧播放器</div>
+          <div class="mine-sub">果壳剧场 · 你的私人短剧剧场</div>
         </div>
       </div>
       <div class="mine-stats">
         <button class="mine-stat" type="button" data-mact="fav"><strong>${favN}</strong><span>我的追剧</span></button>
         <button class="mine-stat" type="button" data-mact="hist"><strong>${histN}</strong><span>观看历史</span></button>
-        <button class="mine-stat" type="button" data-mact="dl"><strong>下</strong><span>下载任务</span></button>
+        <button class="mine-stat" type="button" data-mact="dl"><strong class="mine-stat-ic">${icon('download')}</strong><span>下载任务</span></button>
       </div>
       <div class="mine-card">
-        ${item('fav', '★', '我的追剧')}
-        ${item('hist', '史', '观看历史')}
-        ${item('share', '享', '分享解析 · 粘贴红果链接')}
-        ${item('dl', '下', '下载进度')}
+        ${item('fav', 'star', '我的追剧')}
+        ${item('hist', 'clock', '观看历史')}
+        ${item('share', 'share', '分享解析 · 粘贴红果链接')}
+        ${item('dl', 'download', '下载进度')}
       </div>
       <div class="mine-card">
-        ${admin ? item('batch', '☑', '批量加入 Emby') : ''}
-        ${admin ? item('emby', '📺', 'Emby 入库管理') : ''}
-        ${admin ? item('users', '👥', '账号管理') : ''}
-        ${item('theme', '题', '切换明暗主题')}
-        ${item('key', '钥', '本地链路密钥')}
-        ${item('api', '设', '后端 API 地址')}
+        ${admin ? item('batch', 'check-square', '批量加入 Emby') : ''}
+        ${admin ? item('emby', 'tv', 'Emby 入库管理') : ''}
+        ${admin ? item('users', 'users', '账号管理') : ''}
+        ${item('theme', 'contrast', '切换明暗主题')}
+        ${item('key', 'key', '本地链路密钥')}
+        ${item('api', 'server', '后端 API 地址')}
       </div>
       <div class="mine-card">
-        ${item('logout', '退', '退出登录', ' danger')}
+        ${item('logout', 'logout', '退出登录', ' danger')}
       </div>
       <p class="mine-foot">果壳剧场 · 仅供个人自用</p>
     </div>`;
@@ -3928,8 +3942,11 @@
   const hgEpQuick = $('hgEpQuick');
   const hgShareBtn = $('hgShareBtn');
 
-  // 手势阈值集中常量
-  const LP = { DELAY: 400, SLIDE_DOWN: 48, SLIDE_UP: 48, MOVE_CANCEL: 12, FEEDBACK_MS: 900 };
+  // 手势阈值与 HUD 展示时序集中常量
+  const LP = {
+    DELAY: 400, SLIDE_DOWN: 48, SLIDE_UP: 48, MOVE_CANCEL: 12,
+    FEEDBACK_MS: 800, LOCK_CHIP_MS: 900, HUD_FADE_MS: 200,
+  };
   let gestureState = 'idle'; // idle | pressing | temp | locked | cancel
   let activePointerId = null;
   let pressStart = null;
@@ -3943,6 +3960,11 @@
   let chromeShown = true;
   let progressSeeking = false;
   let lastTapAt = 0;
+  let gestureWasPlaying = false;
+  let hudHideTimer = 0;
+  let lockChipShowTimer = 0;
+  let lockChipHideTimer = 0;
+  let cancelHideTimer = 0;
 
   const fmtRate = (r) => (Number.isInteger(r) ? r.toFixed(1) : String(r)) + '×';
   const fmtClock = (s) => {
@@ -3951,31 +3973,85 @@
     return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
   };
 
+  function revealOverlay(el) {
+    if (!el) return;
+    el.hidden = false;
+    // 强制一次重排，确保 hidden 撤销后能和 .show 过渡衔接
+    void el.offsetWidth;
+    el.classList.add('show');
+  }
+  function concealOverlay(el, hideTimerSetter, ms) {
+    if (!el) return;
+    el.classList.remove('show');
+    clearTimeout(hideTimerSetter());
+    // 等淡出动画结束后再真正 hidden，避免遮挡或提前消失
+    return setTimeout(() => { if (!el.classList.contains('show')) el.hidden = true; }, ms);
+  }
+
   function showHgHud(text, hint) {
     if (!hgHud) return;
+    clearTimeout(hudHideTimer);
     $('hgHudRate').textContent = text;
     const h = $('hgHudHint');
     if (h) h.textContent = hint;
-    hgHud.hidden = false;
+    revealOverlay(hgHud);
   }
-  function hideHgHud() { if (hgHud) hgHud.hidden = true; }
+  function hideHgHud(immediate) {
+    if (!hgHud || hgHud.hidden) return;
+    hgHud.classList.remove('show');
+    clearTimeout(hudHideTimer);
+    if (immediate) { hgHud.hidden = true; return; }
+    hudHideTimer = setTimeout(() => { if (!hgHud.classList.contains('show')) hgHud.hidden = true; }, LP.HUD_FADE_MS);
+  }
+
+  function renderLockChipText() {
+    if (hgLockChip && lockedRate != null) hgLockChip.textContent = `${fmtRate(lockedRate)} 已锁定`;
+  }
+  function flashLockChip() {
+    if (!hgLockChip || lockedRate == null) return;
+    clearTimeout(lockChipShowTimer);
+    clearTimeout(lockChipHideTimer);
+    renderLockChipText();
+    revealOverlay(hgLockChip);
+    lockChipShowTimer = setTimeout(() => { hideLockChip(); }, LP.LOCK_CHIP_MS);
+  }
+  function hideLockChip(immediate) {
+    if (!hgLockChip) return;
+    clearTimeout(lockChipShowTimer);
+    hgLockChip.classList.remove('show');
+    clearTimeout(lockChipHideTimer);
+    if (immediate) { hgLockChip.hidden = true; return; }
+    lockChipHideTimer = setTimeout(() => { if (!hgLockChip.classList.contains('show')) hgLockChip.hidden = true; }, LP.HUD_FADE_MS);
+  }
   function updateLockChip() {
     if (!hgLockChip) return;
-    if (lockedRate != null) {
-      hgLockChip.textContent = `${fmtRate(lockedRate)} 已锁定`;
-      hgLockChip.hidden = false;
-    } else {
-      hgLockChip.hidden = true;
-    }
+    if (lockedRate != null) renderLockChipText();
+    else hideLockChip(true);
   }
-  function showHgCancel(text) {
+
+  function showHgCancel(text, ms) {
     if (!hgCancelToast) return;
-    hgCancelToast.textContent = text;
-    hgCancelToast.hidden = false;
     clearTimeout(feedbackTimer);
-    feedbackTimer = setTimeout(() => { hgCancelToast.hidden = true; }, LP.FEEDBACK_MS);
+    clearTimeout(cancelHideTimer);
+    hgCancelToast.textContent = text;
+    revealOverlay(hgCancelToast);
+    feedbackTimer = setTimeout(() => { hideHgCancel(); }, ms || LP.FEEDBACK_MS);
   }
-  function hideHgCancel() { if (hgCancelToast) hgCancelToast.hidden = true; clearTimeout(feedbackTimer); }
+  function hideHgCancel(immediate) {
+    if (!hgCancelToast) return;
+    clearTimeout(feedbackTimer);
+    hgCancelToast.classList.remove('show');
+    clearTimeout(cancelHideTimer);
+    if (immediate) { hgCancelToast.hidden = true; return; }
+    cancelHideTimer = setTimeout(() => { if (!hgCancelToast.classList.contains('show')) hgCancelToast.hidden = true; }, LP.HUD_FADE_MS);
+  }
+  function clearHgTransient(immediate) {
+    clearTimeout(holdTimer); holdTimer = 0;
+    clearTimeout(feedbackTimer);
+    hideHgHud(immediate !== false);
+    hideHgCancel(immediate !== false);
+    hideLockChip(immediate !== false);
+  }
 
   function closeHgSpeedPop() { if (hgSpeedPop) hgSpeedPop.hidden = true; }
   function syncHgSpeedUI() {
@@ -4017,8 +4093,8 @@
     else showChrome(true);
   }
 
-  const ICON_PLAY = '<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
-  const ICON_PAUSE = '<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.3"/><rect x="13.5" y="5" width="4" height="14" rx="1.3"/></svg>';
+  const ICON_PLAY = icon('play');
+  const ICON_PAUSE = icon('pause');
   function updateHgPlayIcon() {
     if (hgPlay) hgPlay.innerHTML = videoEl.paused ? ICON_PLAY : ICON_PAUSE;
   }
@@ -4065,13 +4141,15 @@
     if (!$('pUnsupported').hidden) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (activePointerId !== null) return;
+    clearHoldTimer();
+    if (gestureState === 'cancel') gestureState = lockedRate != null ? 'locked' : 'idle';
     activePointerId = e.pointerId;
     pressStart = { x: e.clientX, y: e.clientY, t: Date.now() };
     moved = false;
     holding = false;
     suppressClick = false;
-    clearHoldTimer();
     const wasLocked = lockedRate != null;
+    gestureWasPlaying = !videoEl.paused && !videoEl.ended;
     gestureState = 'pressing';
     try { videoBox.setPointerCapture(e.pointerId); } catch { /* noop */ }
     if (e.cancelable) e.preventDefault();
@@ -4089,14 +4167,19 @@
     if (wasLocked || lockedRate != null) {
       // 已锁定状态下长按：上滑解除锁定
       gestureState = 'locked';
+      flashLockChip();
       showHgHud(fmtRate(lockedRate), '上滑解除锁定');
     } else {
       gestureState = 'temp';
       tempRate = Math.max(2, userRate);
+      // 若系统长按手势期间意外暂停了视频，先无跳转恢复播放，再切换倍速，保证连续顺滑
+      if (gestureWasPlaying && videoEl.paused && !videoEl.ended) {
+        try { videoEl.play().catch(() => {}); } catch { /* noop */ }
+      }
       try { videoEl.playbackRate = tempRate; } catch { /* noop */ }
       showHgHud(fmtRate(tempRate), '下滑锁定 · 上滑取消');
     }
-    try { if (navigator.vibrate) navigator.vibrate(12); } catch { /* noop */ }
+    try { if (navigator.vibrate) navigator.vibrate(10); } catch { /* noop */ }
   }
 
   function cancelPressing() {
@@ -4105,6 +4188,7 @@
     pressStart = null;
     activePointerId = null;
     holding = false;
+    gestureWasPlaying = false;
   }
 
   function lockRateNow() {
@@ -4114,36 +4198,36 @@
     gestureState = 'locked';
     holding = true;
     try { videoEl.playbackRate = rate; } catch { /* noop */ }
-    hideHgHud();
-    updateLockChip();
-    try { if (navigator.vibrate) navigator.vibrate(18); } catch { /* noop */ }
+    hideHgHud(true);
+    flashLockChip();
+    try { if (navigator.vibrate) navigator.vibrate(16); } catch { /* noop */ }
   }
 
   function cancelTempRate(feedback) {
     restoreBaseRate();
     gestureState = 'cancel';
     holding = false;
-    hideHgHud();
-    showHgCancel(feedback || '已取消倍速');
-    clearTimeout(feedbackTimer);
-    feedbackTimer = setTimeout(() => {
+    gestureWasPlaying = false;
+    hideHgHud(true);
+    showHgCancel(feedback || '已取消倍速', LP.FEEDBACK_MS);
+    setTimeout(() => {
       if (gestureState === 'cancel' && activePointerId === null) gestureState = 'idle';
-    }, LP.FEEDBACK_MS);
+    }, LP.FEEDBACK_MS + 60);
   }
 
   function unlockFromHold() {
     lockedRate = null;
     restoreBaseRate();
-    updateLockChip();
+    hideLockChip(true);
     gestureState = 'cancel';
     holding = false;
-    hideHgHud();
+    gestureWasPlaying = false;
+    hideHgHud(true);
     suppressClick = true;
-    showHgCancel('已解除倍速锁定');
-    clearTimeout(feedbackTimer);
-    feedbackTimer = setTimeout(() => {
+    showHgCancel('已恢复原速', LP.FEEDBACK_MS);
+    setTimeout(() => {
       if (gestureState === 'cancel' && activePointerId === null) gestureState = 'idle';
-    }, LP.FEEDBACK_MS);
+    }, LP.FEEDBACK_MS + 60);
   }
 
   function movePress(e) {
@@ -4178,6 +4262,7 @@
     activePointerId = null;
     pressStart = null;
     holding = false;
+    gestureWasPlaying = false;
     try { videoBox.releasePointerCapture(e.pointerId); } catch { /* noop */ }
     if (state === 'pressing') {
       const dt = start ? Date.now() - start.t : 999;
@@ -4201,16 +4286,17 @@
       return;
     }
     if (state === 'temp') {
-      // 未滑动直接松手：恢复原速
+      // 未滑动直接松手：恢复原速，短暂提示后自动消失
       restoreBaseRate();
       gestureState = 'idle';
-      hideHgHud();
+      hideHgHud(true);
+      showHgCancel('已恢复原速', LP.FEEDBACK_MS);
       suppressClick = true;
       setTimeout(() => { suppressClick = false; }, 80);
       return;
     }
     if (state === 'locked') {
-      if (wasHolding) hideHgHud();
+      if (wasHolding) hideHgHud(true);
       // 锁定状态保持，等待下次长按上滑解除或手动改速/退出
       return;
     }
@@ -4223,28 +4309,33 @@
   function pointerCancel(e) {
     if (e.pointerId !== activePointerId) return;
     clearHoldTimer();
-    if (gestureState === 'temp') { restoreBaseRate(); hideHgHud(); }
-    if (gestureState === 'pressing' || gestureState === 'cancel') gestureState = 'idle';
-    if (gestureState === 'locked') { hideHgHud(); }
+    if (gestureState === 'temp') { restoreBaseRate(); hideHgHud(true); }
+    if (gestureState === 'pressing' || gestureState === 'cancel') gestureState = lockedRate != null ? 'locked' : 'idle';
+    if (gestureState === 'locked') { hideHgHud(true); }
     activePointerId = null;
     pressStart = null;
     holding = false;
+    gestureWasPlaying = false;
   }
 
   function resetHgPlayerSession() {
     clearHoldTimer();
     clearTimeout(feedbackTimer);
     clearTimeout(chromeTimer);
+    clearTimeout(hudHideTimer);
+    clearTimeout(lockChipShowTimer);
+    clearTimeout(lockChipHideTimer);
+    clearTimeout(cancelHideTimer);
     activePointerId = null;
     pressStart = null;
     holding = false;
     moved = false;
     suppressClick = false;
     lastTapAt = 0;
+    gestureWasPlaying = false;
     gestureState = 'idle';
     lockedRate = null;
-    hideHgHud();
-    hideHgCancel();
+    clearHgTransient(true);
     updateLockChip();
     closeHgSpeedPop();
     try { videoEl.playbackRate = userRate; } catch { /* noop */ }
@@ -4254,18 +4345,42 @@
   }
 
   if (!NATIVE && videoBox) {
+    videoEl.controls = false;
     videoEl.removeAttribute('controls');
+    videoEl.setAttribute('playsinline', '');
+    videoEl.setAttribute('webkit-playsinline', '');
+    videoEl.setAttribute('x5-playsinline', '');
+    videoEl.setAttribute('x-webkit-airplay', 'deny');
+    videoEl.setAttribute('disablepictureinpicture', '');
+    videoEl.setAttribute('disableremoteplayback', '');
+    videoEl.setAttribute('controlslist', 'nodownload nofullscreen noremoteplayback');
+    try { videoEl.disablePictureInPicture = true; } catch { /* noop */ }
+    try { videoEl.disableRemotePlayback = true; } catch { /* noop */ }
     syncHgSpeedUI();
     updateLockChip();
     updateHgPlayIcon();
     updateHgProgress();
     showChrome(false);
 
-    // 防止 iOS 长按菜单/文本选择/右键菜单打断手势
-    videoBox.addEventListener('contextmenu', (e) => e.preventDefault());
-    const stopMenu = (e) => { if (e.target.closest && e.target.closest('#pUnsupported')) return; e.preventDefault(); };
-    videoBox.addEventListener('selectstart', stopMenu);
-    videoBox.addEventListener('dragstart', (e) => e.preventDefault());
+    // 防止 iOS 长按菜单/文本选择/放大镜/右键菜单打断手势（作用域限定在播放器，输入框保留可选）
+    const stopMenu = (e) => {
+      if (!e.target.closest) return;
+      if (!e.target.closest('#player')) return;
+      if (e.target.closest('input, textarea')) return;
+      e.preventDefault();
+    };
+    ['contextmenu', 'selectstart', 'dragstart'].forEach((ev) => {
+      document.addEventListener(ev, stopMenu, { capture: true });
+    });
+    // 触摸层用 passive:false 显式阻断 iOS 长按 callout / 放大镜 / 回弹；按钮层在 #pUnsupported 内除外
+    const blockTouchDefault = (e) => {
+      if (e.target.closest && e.target.closest('#pUnsupported')) return;
+      if (e.cancelable) e.preventDefault();
+    };
+    ['touchstart', 'touchmove', 'touchend', 'touchcancel'].forEach((ev) => {
+      videoBox.addEventListener(ev, blockTouchDefault, { passive: false });
+    });
+    videoBox.addEventListener('gesturestart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 
     videoBox.addEventListener('pointerdown', beginPress);
     videoBox.addEventListener('pointermove', movePress);
@@ -4326,7 +4441,7 @@
         lockedRate = null;
         gestureState = 'idle';
         holding = false;
-        hideHgHud();
+        clearHgTransient(true);
         updateLockChip();
         applyEffectiveRate();
         syncHgSpeedUI();
@@ -4360,7 +4475,16 @@
 
     videoEl.addEventListener('play', () => { updateHgPlayIcon(); if (chromeShown) showChrome(true); });
     videoEl.addEventListener('playing', () => { updateHgPlayIcon(); if (chromeShown) showChrome(true); });
-    videoEl.addEventListener('pause', () => { updateHgPlayIcon(); if (gestureState === 'idle' && !playerEl.hidden) showChrome(false); });
+    const gestureHolding = () => gestureState === 'pressing' || gestureState === 'temp' || (gestureState === 'locked' && holding);
+    videoEl.addEventListener('pause', () => {
+      updateHgPlayIcon();
+      // 系统原生手势在长按期间造成的意外暂停：无跳转自动恢复，避免“先暂停一下再跳到 2×”
+      if (gestureHolding() && gestureWasPlaying && !videoEl.ended && !playerEl.hidden) {
+        try { videoEl.play().catch(() => {}); } catch { /* noop */ }
+        return;
+      }
+      if (gestureState === 'idle' && !playerEl.hidden) showChrome(false);
+    });
     videoEl.addEventListener('timeupdate', updateHgProgress);
     videoEl.addEventListener('durationchange', updateHgProgress);
     videoEl.addEventListener('progress', updateHgProgress);
@@ -4369,8 +4493,7 @@
 
     new MutationObserver(() => {
       if (!playerEl.hidden) {
-        hideHgCancel();
-        hideHgHud();
+        clearHgTransient(true);
         updateLockChip();
         syncHgSpeedUI();
         applyEffectiveRate();
@@ -4393,9 +4516,13 @@
       playbackRate: videoEl.playbackRate,
       holding,
       chromeShown,
-      hudVisible: !!(hgHud && !hgHud.hidden),
-      lockChipVisible: !!(hgLockChip && !hgLockChip.hidden),
-      cancelToastVisible: !!(hgCancelToast && !hgCancelToast.hidden),
+      hudVisible: !!(hgHud && !hgHud.hidden && hgHud.classList.contains('show')),
+      hudMounted: !!(hgHud && !hgHud.hidden),
+      lockChipVisible: !!(hgLockChip && !hgLockChip.hidden && hgLockChip.classList.contains('show')),
+      lockChipMounted: !!(hgLockChip && !hgLockChip.hidden),
+      cancelToastVisible: !!(hgCancelToast && !hgCancelToast.hidden && hgCancelToast.classList.contains('show')),
+      cancelToastMounted: !!(hgCancelToast && !hgCancelToast.hidden),
+      gestureWasPlaying,
       playerHidden: playerEl.hidden,
     }),
     speedMenu: () => $('hgSpeedPop'),
@@ -4414,7 +4541,7 @@
       await reportHealth();
     } catch {
       setStatus('正在等待后端启动…', 'err');
-      view.innerHTML = `<div class="empty"><span class="big">🔌</span>
+      view.innerHTML = `<div class="empty"><span class="big">${icon('server')}</span>
         <div>未连接到后端服务，正在自动重试…</div>
         <div class="muted" style="margin-top:8px">请在项目目录运行 <code>scripts\\start.bat</code>（默认 http://127.0.0.1:8000）<br>
         服务起来后本页会自动继续加载</div></div>`;

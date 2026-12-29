@@ -23,6 +23,19 @@ struct WebView: UIViewRepresentable {
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         // 避免长按播放器画面时系统弹出链接预览/数据探测器菜单，干扰长按倍速手势
         configuration.dataDetectorTypes = []
+        // 注入基础手势保护样式：屏蔽长按 callout/放大镜/文字选择，同时保留输入框可编辑
+        let guardScript = WKUserScript(source: """
+        (function () {
+          var css = 'html,body{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important;}'
+            + 'input,textarea,select,[contenteditable="true"]{-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default!important;}'
+            + '#player,#player *{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important;-webkit-tap-highlight-color:transparent!important;}';
+          var style = document.createElement('style');
+          style.id = 'hg-ios-guard';
+          style.textContent = css;
+          (document.head || document.documentElement).appendChild(style);
+        })();
+        """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        configuration.userContentController.addUserScript(guardScript)
         // 默认 WKWebsiteDataStore.default()，登录 Cookie / localStorage 持久化。
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
@@ -158,7 +171,12 @@ struct WebView: UIViewRepresentable {
 
         // MARK: - WKUIDelegate
 
-        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        /// 彻底禁用 WKWebView 原生长按上下文菜单（玻璃预览框 / 放大镜 / 图片与视频长按菜单）
+        func webView(_ webView: WKWebView, contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo, completionHandler: @escaping (UIContextMenuConfiguration?) -> Void) {
+            completionHandler(nil)
+        }
+
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, forNavigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             // target=_blank / window.open：在当前 webView 打开，返回 nil。
             if let url = navigationAction.request.url {
                 webView.load(URLRequest(url: url))

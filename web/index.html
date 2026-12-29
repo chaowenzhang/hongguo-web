@@ -12,9 +12,49 @@
 <link rel="stylesheet" href="hongguo.css">
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.4v7.2a.7.7 0 0 0 1.1.6l5.5-3.6a.7.7 0 0 0 0-1.2L11.1 7.8a.7.7 0 0 0-1.1.6Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.8 12 3.8l8.5 7"/><path d="M5.6 9.6V19A1.4 1.4 0 0 0 7 20.4h3.2v-5.4h3.6v5.4H17a1.4 1.4 0 0 0 1.4-1.4V9.6"/></symbol>
+  <symbol id="i-theater" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20.2c.7-3.4 3.5-5.4 7.2-5.4s6.5 2 7.2 5.4"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.5 15.5 4.2 4.2"/></symbol>
+  <symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M9 4.5H7A2 2 0 0 0 5 6.5v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-12a2 2 0 0 0-2-2h-2"/><rect x="9" y="2.8" width="6" height="3.4" rx="1.4"/><path d="M9 11.5h6M9 15.5h4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.8 2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/></symbol>
+  <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="3.5"/><path d="m10.6 13 8.4-8.4"/><path d="m15.5 8 2.5 2.5"/><path d="m18 5.5 2.5 2.5"/></symbol>
+  <symbol id="i-check-square" viewBox="0 0 24 24"><rect x="3.8" y="3.8" width="16.4" height="16.4" rx="4"/><path d="m8 12.2 2.7 2.7 5.5-5.6"/></symbol>
+  <symbol id="i-tv" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12.5" rx="2.5"/><path d="m10 9 4 2.5-4 2.5z" fill="currentColor" stroke="none"/><path d="M8 20.5h8"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.5-3 2.8-4.8 5.5-4.8s5 1.8 5.5 4.8"/><path d="M16 5.8a3 3 0 0 1 0 5.6"/><path d="M17.2 14.6c1.8.5 3 2 3.3 4.1"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4.5H7.5A1.5 1.5 0 0 0 6 6v12a1.5 1.5 0 0 0 1.5 1.5H14"/><path d="M10 12h10"/><path d="m16.5 8.5 3.5 3.5-3.5 3.5"/></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></symbol>
+  <symbol id="i-chevron-up" viewBox="0 0 24 24"><path d="m5 14.5 7-7 7 7"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m5 9.5 7 7 7-7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4.5 9.5v-5h5"/><path d="M19.5 9.5v-5h-5"/><path d="M4.5 14.5v5h5"/><path d="M19.5 14.5v5h-5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="15" rx="3"/><path d="M8 9h8M8 12h8M8 15h5"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M14 5h5v5"/><path d="M19 5 10.5 13.5"/><path d="M18 13.5V18a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 18V8a1.5 1.5 0 0 1 1.5-1.5H11"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.7" r="1.1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3.5 8.5 4.5-8.5 4.5L3.5 8z"/><path d="m4.2 12.3 7.8 4.2 7.8-4.2"/><path d="m4.2 15.8 7.8 4.2 7.8-4.2"/></symbol>
+  <symbol id="i-clapper" viewBox="0 0 24 24"><path d="M4 9h16v9.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z"/><path d="m4.8 4.7 15.4 2.6-.6 2.7-15.4-2.6z"/><path d="m8.5 5.4-.5 3.1M13 6.2l-.5 3.1"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.4v13.2a.9.9 0 0 0 1.4.8l10.2-6.6a.9.9 0 0 0 0-1.6L9.4 4.6A.9.9 0 0 0 8 5.4z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.4" fill="currentColor" stroke="none"/><rect x="13.5" y="5" width="4" height="14" rx="1.4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-skip-next" viewBox="0 0 24 24"><path d="m5.5 5.8 9 6.2-9 6.2z" fill="currentColor" stroke="none"/><path d="M18 5.8v12.4" stroke-width="2.2"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4.5 16.5a8.5 8.5 0 1 1 15 0"/><path d="m12 13 3.8-3.8"/><circle cx="12" cy="13" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m11 6-6 6 6 6"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.2h-4.2"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></symbol>
+  <symbol id="i-lock-open" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 6.7-1.4"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4.5h-4.5"/></symbol>
+</svg>
 <header class="topbar">
   <div class="brand">
-    <span class="logo">果壳剧场</span>
+    <span class="logo-mark"><svg class="ic" aria-hidden="true"><use href="#i-logo"></use></svg></span><span class="logo">果壳剧场</span>
     <span class="sub">短剧 · 网页版</span>
   </div>
   <nav class="tabs" id="tabs">
@@ -27,29 +67,19 @@
     <div class="search-box">
       <input id="search" type="search" placeholder="搜索剧名…" autocomplete="off">
       <button id="searchBtn" class="search-btn" title="搜索（回车）">
-        <svg class="ic-search" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.2 4.2"/></svg><span class="tx-search">搜索</span>
+        <svg class="ic ic-sm ic-search" aria-hidden="true"><use href="#i-search"></use></svg><span class="tx-search">搜索</span>
       </button>
     </div>
-    <button id="shareBtn" class="icon-btn" title="分享解析 · 粘贴红果分享链接" aria-label="分享解析">
-      <svg class="ic-clip" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"
-           fill="none" stroke="currentColor" stroke-width="2"
-           stroke-linecap="round" stroke-linejoin="round">
-        <path d="M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/>
-        <rect x="9" y="2" width="6" height="4" rx="1"/>
-        <path d="M9 12h6M9 16h4"/>
-      </svg>
-    </button>
-    <button id="histBtn" class="icon-btn" title="播放历史">史</button>
-    <button id="favBtn" class="icon-btn" title="我的收藏">★</button>
-    <button id="dlBtn" class="icon-btn" title="下载进度">
-      <span aria-hidden="true">下</span><span id="dlBadge" class="icon-badge" hidden>0</span>
-    </button>
-    <button id="themeBtn" class="icon-btn" title="切换主题">◐</button>
-    <button id="keyBtn" class="icon-btn" title="链路密钥">钥</button>
-    <button id="batchBtn" class="icon-btn" title="批量加入 Emby" hidden>☑</button>
-    <button id="embyAdminBtn" class="icon-btn" title="Emby 入库管理" hidden>库<span id="embyBadge" class="icon-badge" hidden>0</span></button>
-    <button id="usersAdminBtn" class="icon-btn" title="账号管理" hidden>号</button>
-    <button id="logoutBtn" class="icon-btn" title="退出登录">退</button>
+    <button id="shareBtn" class="icon-btn" title="分享解析 · 粘贴红果分享链接" aria-label="分享解析"><svg class="ic" aria-hidden="true"><use href="#i-clipboard"></use></svg></button>
+    <button id="histBtn" class="icon-btn" title="播放历史"><svg class="ic" aria-hidden="true"><use href="#i-clock"></use></svg></button>
+    <button id="favBtn" class="icon-btn" title="我的收藏"><svg class="ic" aria-hidden="true"><use href="#i-star"></use></svg></button>
+    <button id="dlBtn" class="icon-btn" title="下载进度"><svg class="ic" aria-hidden="true"><use href="#i-download"></use></svg><span id="dlBadge" class="icon-badge" hidden>0</span></button>
+    <button id="themeBtn" class="icon-btn" title="切换主题"><svg class="ic" aria-hidden="true"><use href="#i-contrast"></use></svg></button>
+    <button id="keyBtn" class="icon-btn" title="链路密钥"><svg class="ic" aria-hidden="true"><use href="#i-key"></use></svg></button>
+    <button id="batchBtn" class="icon-btn" title="批量加入 Emby" hidden><svg class="ic" aria-hidden="true"><use href="#i-check-square"></use></svg></button>
+    <button id="embyAdminBtn" class="icon-btn" title="Emby 入库管理" hidden><svg class="ic" aria-hidden="true"><use href="#i-tv"></use></svg><span id="embyBadge" class="icon-badge" hidden>0</span></button>
+    <button id="usersAdminBtn" class="icon-btn" title="账号管理" hidden><svg class="ic" aria-hidden="true"><use href="#i-users"></use></svg></button>
+    <button id="logoutBtn" class="icon-btn" title="退出登录"><svg class="ic" aria-hidden="true"><use href="#i-logout"></use></svg></button>
   </div>
 </header>
 
@@ -66,42 +96,29 @@
 
 <!-- 底部导航（红果风） -->
 <nav id="bottomNav" class="bottom-nav" aria-label="主导航">
-  <button type="button" class="bn-item active" data-bn="home">
-    <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true"><path d="M4 11.2 12 4l8 7.2V20a1 1 0 0 1-1 1h-4.6v-6H9.6v6H5a1 1 0 0 1-1-1z" fill="currentColor"/></svg>
-    <span>首页</span>
-  </button>
-  <button type="button" class="bn-item" data-bn="theater">
-    <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true"><rect x="3.2" y="4.5" width="7.6" height="7.2" rx="1.8" fill="currentColor"/><rect x="13.2" y="4.5" width="7.6" height="7.2" rx="1.8" fill="currentColor" opacity=".55"/><rect x="3.2" y="13.6" width="7.6" height="6.4" rx="1.8" fill="currentColor" opacity=".55"/><rect x="13.2" y="13.6" width="7.6" height="6.4" rx="1.8" fill="currentColor"/></svg>
-    <span>剧场</span>
-  </button>
-  <button type="button" class="bn-item" data-bn="mine">
-    <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true"><circle cx="12" cy="8.2" r="3.8" fill="currentColor"/><path d="M4.5 20c.6-3.6 3.6-5.6 7.5-5.6s6.9 2 7.5 5.6z" fill="currentColor"/></svg>
-    <span>我的</span>
-  </button>
+  <button type="button" class="bn-item active" data-bn="home"><svg class="ic" aria-hidden="true"><use href="#i-home"></use></svg><span>首页</span></button>
+  <button type="button" class="bn-item" data-bn="theater"><svg class="ic" aria-hidden="true"><use href="#i-theater"></use></svg><span>剧场</span></button>
+  <button type="button" class="bn-item" data-bn="mine"><svg class="ic" aria-hidden="true"><use href="#i-user"></use></svg><span>我的</span></button>
 </nav>
 
 <!-- 播放器弹层：竖屏全屏沉浸式 -->
 <div id="player" class="modal" hidden>
   <div class="modal-card">
     <div class="modal-head hg-top" id="hgTop">
-      <button id="pClose" class="icon-btn hg-back" title="返回" aria-label="返回">‹</button>
+      <button id="pClose" class="icon-btn hg-back" title="返回" aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-chevron-left"></use></svg></button>
       <div class="hg-top-meta">
         <h3 id="pTitle">播放</h3>
         <span id="hgTopEp" class="hg-top-ep"></span>
       </div>
       <div class="head-btns">
-        <button id="pFull" class="icon-btn" title="网页全屏" aria-label="网页全屏" aria-pressed="false">
-          <svg class="ic-full" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
-            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </button>
+        <button id="pFull" class="icon-btn" title="网页全屏" aria-label="网页全屏" aria-pressed="false"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-expand"></use></svg></button>
       </div>
     </div>
     <div id="pMakerPop" class="info-pop" role="tooltip" hidden></div>
     <div id="pInfoPop" class="info-pop" role="tooltip" hidden></div>
 
     <div class="video-box">
-      <video id="video" controls playsinline preload="metadata"></video>
+      <video id="video" playsinline webkit-playsinline x5-playsinline preload="metadata" disablepictureinpicture disableremoteplayback x-webkit-airplay="deny"></video>
       <div id="pLoading" hidden><div class="spin"></div><div class="ltxt">加载中…</div></div>
       <div id="fpSwipe"><img alt=""><div class="slabel"></div></div>
       <div id="pUnsupported" class="unsupported" hidden>
@@ -117,23 +134,23 @@
 
     <!-- 长按倍速 HUD -->
     <div id="hgHud" class="hg-hud" hidden>
-      <div class="hg-hud-main"><span id="hgHudRate">2.0×</span> 倍速播放中</div>
+      <div class="hg-hud-main"><span class="hg-hud-ico"><svg class="ic" aria-hidden="true"><use href="#i-gauge"></use></svg></span><span id="hgHudRate">2.0×</span> 倍速播放中</div>
       <div class="hg-hud-hint" id="hgHudHint">下滑锁定 · 上滑取消</div>
     </div>
-    <div id="hgLockChip" class="hg-lock-chip" hidden>2.0× 已锁定</div>
+    <div id="hgLockChip" class="hg-lock-chip" hidden><svg class="ic ic-sm" aria-hidden="true"><use href="#i-lock"></use></svg><span>2.0× 已锁定</span></div>
     <div id="hgCancelToast" class="hg-cancel-toast" hidden>已取消倍速</div>
 
     <!-- 红果式播放控制层 -->
     <div id="hgChrome" class="hg-chrome show">
       <div class="hg-rail" id="hgRail">
-        <button id="pFavBtn" class="info-btn fav-btn rail-btn" title="收藏这部短剧" hidden>☆<span>追剧</span></button>
-        <button id="pEpBtn" class="ep-btn rail-btn" title="选择集数" hidden>▤<span id="pEpLabel">第 1 集</span></button>
-        <button id="hgShareBtn" class="rail-btn" type="button">↗<span>分享</span></button>
-        <button id="pDlBtn" class="ep-btn rail-btn" title="下载剧集到本机" hidden>⤓<span>下载</span></button>
-        <button id="pEmbyBtn" class="ep-btn rail-btn" title="把整部剧加入 Emby 媒体库" hidden><b>＋</b><span>Emby</span></button>
-        <button id="pRelBtn" class="info-btn rail-btn" title="查找该剧的其他季" hidden>季<span>其他季</span></button>
-        <button id="pMakerBtn" class="info-btn rail-btn" title="查看制作方" hidden>制<span>制作方</span></button>
-        <button id="pInfoBtn" class="info-btn rail-btn" title="查看简介" hidden>介<span>简介</span></button>
+        <button id="pFavBtn" class="info-btn fav-btn rail-btn" title="收藏这部短剧" hidden><svg class="ic" aria-hidden="true"><use href="#i-star"></use></svg><span>追剧</span></button>
+        <button id="pEpBtn" class="ep-btn rail-btn" title="选择集数" hidden><svg class="ic" aria-hidden="true"><use href="#i-list"></use></svg><span id="pEpLabel">第 1 集</span></button>
+        <button id="hgShareBtn" class="rail-btn" type="button"><svg class="ic" aria-hidden="true"><use href="#i-share"></use></svg><span>分享</span></button>
+        <button id="pDlBtn" class="ep-btn rail-btn" title="下载剧集到本机" hidden><svg class="ic" aria-hidden="true"><use href="#i-download"></use></svg><span>下载</span></button>
+        <button id="pEmbyBtn" class="ep-btn rail-btn" title="把整部剧加入 Emby 媒体库" hidden><svg class="ic" aria-hidden="true"><use href="#i-tv"></use></svg><span>Emby</span></button>
+        <button id="pRelBtn" class="info-btn rail-btn" title="查找该剧的其他季" hidden><svg class="ic" aria-hidden="true"><use href="#i-layers"></use></svg><span>其他季</span></button>
+        <button id="pMakerBtn" class="info-btn rail-btn" title="查看制作方" hidden><svg class="ic" aria-hidden="true"><use href="#i-clapper"></use></svg><span>制作方</span></button>
+        <button id="pInfoBtn" class="info-btn rail-btn" title="查看简介" hidden><svg class="ic" aria-hidden="true"><use href="#i-info"></use></svg><span>简介</span></button>
       </div>
 
       <div class="hg-bottom" id="hgBottom">
@@ -152,8 +169,8 @@
         </div>
         <div class="hg-controls">
           <button id="hgEpQuick" class="hg-ctrl hg-ctrl-text" type="button">选集</button>
-          <button id="hgPlay" class="hg-ctrl hg-ctrl-play" type="button" aria-label="播放/暂停"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></button>
-          <button id="hgNext" class="hg-ctrl hg-ctrl-text" type="button" aria-label="下一集">下集</button>
+          <button id="hgPlay" class="hg-ctrl hg-ctrl-play" type="button" aria-label="播放/暂停"><svg class="ic" aria-hidden="true"><use href="#i-play"></use></svg></button>
+          <button id="hgNext" class="hg-ctrl hg-ctrl-text" type="button" aria-label="下一集"><svg class="ic" aria-hidden="true"><use href="#i-skip-next"></use></svg></button>
           <button id="autoNextBtn" class="auto-next hg-ctrl-text" title="播完自动播放下一集">连播 开</button>
           <button id="hgSpeedBtn" class="hg-ctrl hg-ctrl-text" type="button">倍速</button>
         </div>
@@ -172,10 +189,10 @@
     <!-- 原生 APK 控制层（保留已有能力，仅 body.native 激活） -->
     <div id="fpChrome">
       <div class="fp-top">
-        <button id="fpBack" class="fp-btn" type="button">‹</button>
+        <button id="fpBack" class="fp-btn" type="button" aria-label="返回"><svg class="ic" aria-hidden="true"><use href="#i-chevron-left"></use></svg></button>
         <span id="fpEp">选集播放</span>
       </div>
-      <button id="fpBig" class="fp-big" type="button" hidden>▶</button>
+      <button id="fpBig" class="fp-big" type="button" hidden><svg class="ic ic-lg" aria-hidden="true"><use href="#i-play"></use></svg></button>
       <div class="fp-bottom">
         <div id="fpBar"><div id="fpBarBuf"></div><div id="fpBarFill"></div></div>
         <div class="fp-row">
@@ -202,14 +219,14 @@
     <div id="pEpCard" class="ep-card" hidden>
       <div class="ep-card-head">
         <span id="pEpCount"></span>
-        <button id="pEpClose" class="ep-card-x" title="关闭">✕</button>
+        <button id="pEpClose" class="ep-card-x" title="关闭"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-x"></use></svg></button>
       </div>
       <div id="pEpGrid" class="ep-grid"></div>
     </div>
     <div id="dlModal" class="dl-card" hidden>
       <div class="ep-card-head">
         <span>下载剧集</span>
-        <button id="dlClose" class="ep-card-x" title="关闭">✕</button>
+        <button id="dlClose" class="ep-card-x" title="关闭"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-x"></use></svg></button>
       </div>
       <p class="muted" id="dlHint"></p>
       <div class="row dl-range">
@@ -221,7 +238,7 @@
         <button id="dlCancel" class="btn">取消</button>
         <button id="dlGo" class="btn primary">开始下载</button>
       </div>
-      <p class="muted dl-note">任务在服务端后台执行，发起后可点击主页右上角『⤓』按钮查看进度。</p>
+      <p class="muted dl-note">任务在服务端后台执行，发起后可点击下载进度入口查看任务进度。</p>
     </div>
     <div id="seasonCard" class="season-card" hidden>
       <div class="ep-card-head">
@@ -229,7 +246,7 @@
           <span>其他季</span>
           <button id="seasonMore" class="season-more" title="不限制作方，查找该剧的其他季">查找更多</button>
         </div>
-        <button id="seasonClose" class="ep-card-x" title="关闭">✕</button>
+        <button id="seasonClose" class="ep-card-x" title="关闭"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-x"></use></svg></button>
       </div>
       <div id="seasonList" class="season-list"></div>
     </div>
@@ -243,7 +260,7 @@
       <h3 id="libTitle">播放历史</h3>
       <div class="row-inline">
         <button id="libClear" class="mini-btn danger" title="清空列表">清空</button>
-        <button id="libClose" class="icon-btn">✕</button>
+        <button id="libClose" class="icon-btn"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-x"></use></svg></button>
       </div>
     </div>
     <p id="libHint" class="muted lib-hint"></p>
@@ -256,7 +273,7 @@
   <div class="modal-card narrow">
     <div class="modal-head">
       <h3>下载进度</h3>
-      <button id="dlProgClose" class="icon-btn">✕</button>
+      <button id="dlProgClose" class="icon-btn"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-x"></use></svg></button>
     </div>
     <p class="muted dl-prog-hint">下载在服务端后台进行，关闭本卡片不影响任务；
       完成后文件位于服务端 download 目录下对应剧名的文件夹。</p>
@@ -273,7 +290,7 @@
   <div class="modal-card narrow">
     <div class="modal-head">
       <h3>本地链路密钥</h3>
-      <button id="kClose" class="icon-btn">✕</button>
+      <button id="kClose" class="icon-btn"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-x"></use></svg></button>
     </div>
     <p class="muted">数据接口需要有效密钥。密钥保存在本机 localStorage，不会随请求发往第三方。</p>
     <p id="keyState" class="key-state" data-state="loading" hidden>
@@ -303,7 +320,7 @@
         <h3>分享解析</h3>
         <p class="muted">粘贴「红果短剧 App」复制的分享消息，识别后自动播放对应剧集。</p>
       </div>
-      <button id="shareClose" class="icon-btn" title="关闭">✕</button>
+      <button id="shareClose" class="icon-btn" title="关闭"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-x"></use></svg></button>
     </div>
     <label class="share-label" for="shareText">分享文案 / 链接</label>
     <textarea id="shareText" rows="4" spellcheck="false"
