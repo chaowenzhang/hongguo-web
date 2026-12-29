@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// 长按倍速手势的纯逻辑状态机，不依赖 UIKit / AVFoundation，便于单元测试。
 ///
