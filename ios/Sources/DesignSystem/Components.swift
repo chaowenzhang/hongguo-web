@@ -115,10 +115,10 @@ struct HGRoundIconButton: View {
     var background: Color = Color.hgSurfaceSoft
     let action: () -> Void
     var body: some View {
-        Button(action: {
+        Button {
             Haptics.impact(.light, intensity: 0.5)
             action()
-        }) {
+        } label: {
             Image(systemName: systemImage)
                 .font(.system(size: size * 0.44, weight: .semibold))
                 .foregroundStyle(foreground)

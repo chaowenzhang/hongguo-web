@@ -154,10 +154,10 @@ struct MineView: View {
     }
 
     private func statButton(value: String, label: String, icon: String?, action: @escaping () -> Void) -> some View {
-        Button(action: {
+        Button {
             Haptics.impact(.light, intensity: 0.5)
             action()
-        }) label: {
+        } label: {
             VStack(spacing: 4) {
                 if let icon {
                     Image(systemName: icon)
@@ -189,10 +189,10 @@ struct MineView: View {
     }
 
     private func mineRow(icon: String, title: String, subtitle: String? = nil, action: @escaping () -> Void) -> some View {
-        Button(action: {
+        Button {
             Haptics.impact(.light, intensity: 0.4)
             action()
-        }) label: {
+        } label: {
             HStack(spacing: 12) {
                 Image(systemName: icon)
                     .font(.system(size: 16, weight: .semibold))

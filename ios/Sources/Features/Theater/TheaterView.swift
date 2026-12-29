@@ -235,7 +235,7 @@ private struct LatestGridView: View {
     }
 
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: { Haptics.selection(); action() }) {
+        Button { Haptics.selection(); action() } label: {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(selected ? Color.hgBrandDeep : Color.hgTextDim)
@@ -398,7 +398,7 @@ private struct BrowseGridView: View {
     }
 
     private func filterChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: { Haptics.selection(); action() }) {
+        Button { Haptics.selection(); action() } label: {
             Text(title)
                 .font(.system(size: 12.5, weight: selected ? .bold : .semibold))
                 .foregroundStyle(selected ? Color.hgBrandDeep : Color.hgTextDim)
