@@ -89,7 +89,7 @@ jobs:
         working-directory: ios
         run: |
           set -euo pipefail
-          DEVICE="$(xcrun simctl list devices available | awk -F ' \\((' '/^[[:space:]]+iPhone/ { sub(/^[[:space:]]+/, "", $1); print $1; exit }')"
+          DEVICE="$(xcrun simctl list devices available | sed -nE 's/^[[:space:]]+(iPhone[^(]*[^ (]) \([0-9A-Fa-f-]+\).*/\1/p' | head -n1)"
           echo "Simulator device: ${DEVICE:-<none>}"
           if [ -n "$DEVICE" ]; then
             xcodebuild test \
