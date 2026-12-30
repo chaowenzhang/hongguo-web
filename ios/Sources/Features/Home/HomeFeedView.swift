@@ -328,35 +328,59 @@ struct HomeFeedView: View {
             }
             markShownIfNeeded(newID)
             schedulePreviewForCurrent()
+            schedulePreloadSoon()
         }
         .onChange(of: isActive) { _, active in
             if active {
+                scrollAnchorToken += 1
                 schedulePreviewForCurrent()
+                schedulePreloadSoon()
             } else {
                 preview.stop(clearHistory: true)
             }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                if isActive, playerRequest == nil { resumePreview() }
+                scrollAnchorToken += 1
+                if isActive, playerRequest == nil {
+                    resumePreview()
+                    schedulePreloadSoon()
+                }
             } else {
                 preview.pause()
-                if phase == .background { HomeFeedCache.shared.flush() }
+                if phase == .background {
+                    HomeFeedCache.shared.flush()
+                    FeedEpisodeCache.shared.flush()
+                }
             }
         }
         .onChange(of: playerRequest) { _, req in
             if req != nil {
                 preview.pause()
             } else {
+                scrollAnchorToken += 1
                 resumePreview()
+                schedulePreloadSoon()
+            }
+        }
+        .onChange(of: loading) { _, isLoading in
+            if !isLoading {
+                scrollAnchorToken += 1
+                schedulePreviewForCurrent()
+                schedulePreloadSoon()
             }
         }
         .onAppear {
-            if isActive, playerRequest == nil { schedulePreviewForCurrent() }
+            scrollAnchorToken += 1
+            if isActive, playerRequest == nil {
+                schedulePreviewForCurrent()
+                schedulePreloadSoon()
+            }
         }
         .onDisappear {
             if playerRequest == nil { preview.stop(clearHistory: true) }
             HomeFeedCache.shared.flush()
+            FeedEpisodeCache.shared.flush()
         }
         .onChange(of: showSearch) { _, open in
             handleOverlayChange(open)
@@ -504,7 +528,7 @@ struct HomeFeedView: View {
                                         seenEpisode: library.lastEpisode(for: drama.seriesID),
                                         isAdmin: session.isAdmin,
                                         embyBusy: embyBusyID == drama.seriesID,
-                                        previewPlayer: preview.player,
+                                        previewPlayer: preview.currentPlayer,
                                         isCurrent: isCurrent,
                                         showVideo: showVideo,
                                         failureText: failure,
@@ -535,6 +559,14 @@ struct HomeFeedView: View {
                                 withTransaction(Transaction(animation: nil)) {
                                     proxy.scrollTo(target, anchor: .top)
                                 }
+                                // Tab 切回 / 安全区变化后延迟再锚定一次，确保整页对齐页顶
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                                    if currentID == target {
+                                        withTransaction(Transaction(animation: nil)) {
+                                            proxy.scrollTo(target, anchor: .top)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -545,6 +577,9 @@ struct HomeFeedView: View {
             .frame(width: geo.size.width, height: geo.size.height)
             .clipped()
             .animation(.easeInOut(duration: 0.22), value: loading)
+            .onChange(of: geo.size.height) { _, _ in
+                scrollAnchorToken += 1
+            }
         }
     }
 
@@ -655,6 +690,7 @@ struct HomeFeedView: View {
                     loading = false
                     showToast("暂无新内容，已保留当前列表")
                     schedulePreviewSoon()
+                    schedulePreloadSoon()
                 }
                 return
             }
@@ -678,6 +714,7 @@ struct HomeFeedView: View {
                 loading = false
                 showToast("网络不佳，已展示缓存内容")
                 schedulePreviewSoon()
+                schedulePreloadSoon()
             }
         }
     }
@@ -725,12 +762,14 @@ struct HomeFeedView: View {
         if canKeep {
             // 用户已翻页：保持当前卡片并锚定到页顶
             scrollAnchorToken += 1
+            schedulePreviewSoon()
         } else {
             // 冷启动/切分类/换一批/未滚动时：重建 ScrollView 从洗牌后的第 1 项整页开始
             hasUserScrolled = false
             scrollResetToken += 1
             schedulePreviewSoon()
         }
+        schedulePreloadSoon()
         markShownIfNeeded(newID)
     }
 
@@ -772,7 +811,30 @@ struct HomeFeedView: View {
         }
         if preview.activeSeriesID == drama.seriesID { return }
         homeFeedLog.info("schedule focus series=\(drama.seriesID) title=\(drama.title, privacy: .public)")
-        preview.focus(seriesID: drama.seriesID, delay: 0.35)
+        preview.focus(seriesID: drama.seriesID, delay: 0.12)
+    }
+
+    private func schedulePreloadSoon() {
+        DispatchQueue.main.async {
+            preloadNextForCurrent()
+        }
+    }
+
+    private func preloadNextForCurrent() {
+        guard isActive, scenePhase == .active, playerRequest == nil, !showSearch, !loading,
+              let id = currentID, let idx = items.firstIndex(where: { $0.id == id }) else { return }
+        let nextIdx: Int?
+        if idx + 1 < items.count {
+            nextIdx = idx + 1
+        } else if idx - 1 >= 0 {
+            nextIdx = idx - 1
+        } else {
+            nextIdx = nil
+        }
+        guard let nextIdx else { return }
+        let next = items[nextIdx]
+        guard next.seriesID != items[idx].seriesID else { return }
+        preview.preload(seriesID: next.seriesID)
     }
 
     private func handleOverlayChange(_ open: Bool) {
@@ -789,6 +851,7 @@ struct HomeFeedView: View {
             return
         }
         preview.resumeCurrent(seriesID: drama.seriesID)
+        schedulePreloadSoon()
     }
 
     private func shareText(for drama: HGDrama) -> String {

@@ -5,27 +5,85 @@ import UIKit
 
 private let feedPreviewLog = Logger(subsystem: "com.chaowenzhang.hongguo", category: "FeedPreview")
 
-/// 首页信息流静音预览播放器：全首页最多 1 个 AVPlayer，仅当前可见卡片加载并播放首集。
-/// - 复用全屏播放器完全相同的取流路径：fetchEpisodes → 过滤非空 vid → streamURL(vid:) → streamHeaders + 全部 Cookie；
-/// - 静音 + `.playback` + `.mixWithOthers`，不打断用户音乐且确保视频正常渲染；
-/// - 失败后保留模糊封面兜底并在后台按 1s/2s/4s/8s/15s 退避持续重试，不进入永久失败态；
-/// - 6s 总加载超时，focus/resume 重置失败状态；离开首页/切后台暂停并释放 item。
+/// 单个预览播放器槽位（最多 2 个：当前播放 + 下一张预热）。
+@MainActor
+private final class FeedPlayerSlot {
+    let player: AVPlayer
+    var seriesID: String?
+    var item: AVPlayerItem?
+    var isReady = false
+    var prepareToken: UUID?
+    var statusObs: NSKeyValueObservation?
+    var endObs: NSObjectProtocol?
+    var failedObs: NSObjectProtocol?
+    var timeControlObs: NSKeyValueObservation?
+    var prepareTask: Task<Void, Never>?
+    var timeoutTask: Task<Void, Never>?
+
+    init() {
+        let p = AVPlayer()
+        p.actionAtItemEnd = .none
+        p.automaticallyWaitsToMinimizeStalling = false
+        p.isMuted = false
+        p.volume = 1.0
+        p.defaultRate = 1.0
+        player = p
+    }
+
+    func cleanupObservers() {
+        statusObs?.invalidate()
+        statusObs = nil
+        if let endObs {
+            NotificationCenter.default.removeObserver(endObs)
+            self.endObs = nil
+        }
+        if let failedObs {
+            NotificationCenter.default.removeObserver(failedObs)
+            self.failedObs = nil
+        }
+    }
+
+    func cancelTasks() {
+        prepareTask?.cancel()
+        prepareTask = nil
+        timeoutTask?.cancel()
+        timeoutTask = nil
+    }
+
+    func reset() {
+        cancelTasks()
+        prepareToken = nil
+        player.pause()
+        player.cancelPendingPrerolls()
+        player.replaceCurrentItem(with: nil)
+        cleanupObservers()
+        seriesID = nil
+        item = nil
+        isReady = false
+        player.isMuted = false
+        player.volume = 1.0
+    }
+}
+
+/// 首页信息流有声预览播放器：
+/// - 2 个 AVPlayer 槽位：当前播放 + 下一张预热；切卡优先直接顶替已预热 item，近即时起播；
+/// - /episodes 结果走 FeedEpisodeCache（内存 + 磁盘），并调用 /prewarm 预热服务端解密缓存；
+/// - 默认有声（`.playback` + `.moviePlayback`，不使用 mixWithOthers），暂停/恢复/释放遵循首页可见性；
+/// - 复用 PlayerHost 完全相同的取流路径：fetchEpisodes → 过滤非空 vid → streamURL(vid:) → streamHeaders + 全部 Cookie；
+/// - 失败保留模糊封面兜底 + 重试入口并后台退避重试；6s 超时；focus/resume 重置失败。
 @MainActor
 final class FeedPreviewCoordinator: ObservableObject {
     static let shared = FeedPreviewCoordinator()
 
-    let player: AVPlayer
+    @Published private(set) var currentPlayer: AVPlayer
     @Published private(set) var activeSeriesID: String?
     @Published private(set) var isReady = false
     @Published private(set) var failureText: String?
     @Published private(set) var failedSeriesID: String?
 
+    private let slots: [FeedPlayerSlot]
+    private var activeSlotIndex = 0
     private var focusTask: Task<Void, Never>?
-    private var timeoutTask: Task<Void, Never>?
-    private var statusObservation: NSKeyValueObservation?
-    private var timeControlObservation: NSKeyValueObservation?
-    private var endObserver: NSObjectProtocol?
-    private var failedToEndObserver: NSObjectProtocol?
     private var generation = 0
     private var currentSeriesID: String?
     private var shouldPlay = false
@@ -34,35 +92,82 @@ final class FeedPreviewCoordinator: ObservableObject {
 
     private let loadTimeout: TimeInterval = 6.0
 
+    private var activeSlot: FeedPlayerSlot { slots[activeSlotIndex] }
+    private var pendingSlot: FeedPlayerSlot { slots[1 - activeSlotIndex] }
+
     private init() {
-        let p = AVPlayer()
-        p.isMuted = true
-        p.actionAtItemEnd = .none
-        p.automaticallyWaitsToMinimizeStalling = true
-        self.player = p
-        timeControlObservation = p.observe(\.timeControlStatus, options: [.new]) { [weak self] observed, _ in
-            let status = observed.timeControlStatus
-            let waiting = observed.reasonForWaitingToPlay?.rawValue ?? ""
-            Task { @MainActor [weak self] in
-                self?.handleTimeControlStatus(status, waitingReason: waiting)
+        let s0 = FeedPlayerSlot()
+        let s1 = FeedPlayerSlot()
+        self.slots = [s0, s1]
+        self.currentPlayer = s0.player
+        for slot in [s0, s1] {
+            slot.timeControlObs = slot.player.observe(\.timeControlStatus, options: [.new]) { [weak self] observed, _ in
+                let status = observed.timeControlStatus
+                let waiting = observed.reasonForWaitingToPlay?.rawValue ?? ""
+                Task { @MainActor [weak self] in
+                    self?.handleTimeControlStatus(status, waitingReason: waiting, player: observed)
+                }
             }
         }
     }
 
-    /// 预览使用 `.playback` + `.mixWithOthers`：与全屏同样可渲染视频，同时不打断用户音乐（预览本身静音）。
+    /// 带声预览：`.playback` + `.moviePlayback`，不混音压低自己。
     func configureAudioSession() {
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
+            try session.setCategory(.playback, mode: .moviePlayback)
             try session.setActive(true)
         } catch {
             log("audio session configure failed: \(error.localizedDescription)")
         }
     }
 
-    /// 切换到指定剧集预览（先释放旧 item，避免滑走仍解码）。
-    func focus(seriesID: String, delay: Double = 0.35) {
-        pauseAndDetachItem()
+    /// 切换到指定剧集预览。若下一张预热槽位已是该剧，直接顶替立即播放。
+    func focus(seriesID: String, delay: Double = 0.12) {
+        focusTask?.cancel()
+        focusTask = nil
+        generation += 1
+        let gen = generation
+
+        // 预热槽位命中：直接顶替当前槽位，零等待切卡
+        if pendingSlot.seriesID == seriesID, pendingSlot.item != nil || pendingSlot.prepareTask != nil {
+            let oldActive = activeSlot
+            let promoted = pendingSlot
+            activeSlotIndex = 1 - activeSlotIndex
+            currentPlayer = promoted.player
+            oldActive.reset()
+            failureText = nil
+            failedSeriesID = nil
+            consecutiveFailures = 0
+            currentSeriesID = seriesID
+            activeSeriesID = seriesID
+            shouldPlay = true
+            isPaused = false
+            configureAudioSession()
+            promoted.timeoutTask?.cancel()
+            promoted.timeoutTask = nil
+            if promoted.isReady {
+                isReady = true
+                startPlayback(slot: promoted, seriesID: seriesID, reason: "promoted-preloaded")
+            } else {
+                isReady = false
+                startTimeout(seriesID: seriesID, slot: promoted, generation: gen)
+            }
+            log("focus promoted pending series=\(seriesID) ready=\(promoted.isReady) hasItem=\(promoted.item != nil)")
+            return
+        }
+
+        // 未命中：切换到另一槽位并释放旧当前 item / 旧预热
+        let oldActive = activeSlot
+        let newActive = pendingSlot
+        let releasedPreload = newActive.seriesID
+        newActive.reset()
+        oldActive.reset()
+        activeSlotIndex = 1 - activeSlotIndex
+        currentPlayer = newActive.player
+        newActive.seriesID = seriesID
+        newActive.player.isMuted = false
+        newActive.player.volume = 1.0
         failureText = nil
         failedSeriesID = nil
         consecutiveFailures = 0
@@ -70,8 +175,10 @@ final class FeedPreviewCoordinator: ObservableObject {
         activeSeriesID = seriesID
         shouldPlay = true
         isPaused = false
-        log("focus series=\(seriesID) delay=\(delay)")
-        scheduleAttempt(seriesID: seriesID, delay: delay)
+        isReady = false
+        configureAudioSession()
+        log("focus series=\(seriesID) delay=\(delay) releasedPreload=\(releasedPreload ?? "-")")
+        scheduleActiveLoad(seriesID: seriesID, slot: newActive, generation: gen, delay: delay)
     }
 
     /// 手动重试当前卡片预览。
@@ -80,42 +187,45 @@ final class FeedPreviewCoordinator: ObservableObject {
         focus(seriesID: seriesID, delay: 0)
     }
 
-    /// 后台/全屏播放器/切 Tab 时暂停，保留当前 item 便于返回恢复。
+    /// 后台/全屏/弹层时暂停并释放下一张预热；保留当前 item 以便快速恢复。
     func pause() {
         shouldPlay = false
         isPaused = true
         focusTask?.cancel()
         focusTask = nil
-        timeoutTask?.cancel()
-        timeoutTask = nil
-        player.pause()
+        activeSlot.timeoutTask?.cancel()
+        activeSlot.timeoutTask = nil
+        activeSlot.player.pause()
+        let pending = pendingSlot
+        if pending.seriesID != nil || pending.item != nil || pending.prepareTask != nil {
+            log("release preload series=\(pending.seriesID ?? "-") on pause")
+            pending.reset()
+        }
         log("pause series=\(currentSeriesID ?? "-")")
     }
 
-    /// 回到首页/前台且当前卡片仍可见时恢复预览；未就绪则重新尝试。
+    /// 回到首页/前台且当前卡片仍可见时恢复带声播放；未就绪则重新尝试。
     func resumeCurrent(seriesID: String) {
         isPaused = false
         configureAudioSession()
-        if activeSeriesID == seriesID, isReady, player.currentItem != nil {
+        if activeSeriesID == seriesID, activeSlot.seriesID == seriesID, isReady, activeSlot.item != nil {
             shouldPlay = true
-            player.isMuted = true
-            player.play()
-            log("resume playing series=\(seriesID)")
+            activeSlot.player.isMuted = false
+            activeSlot.player.volume = 1.0
+            activeSlot.player.play()
+            log("resume playing series=\(seriesID) muted=\(activeSlot.player.isMuted)")
         } else {
-            focus(seriesID: seriesID, delay: 0.1)
+            focus(seriesID: seriesID, delay: 0.08)
         }
     }
 
-    /// 离开首页或切换分类时彻底释放播放器与 item。
+    /// 离开首页或切换分类时彻底释放两个播放器槽位。
     func stop(clearHistory: Bool = true) {
         focusTask?.cancel()
         focusTask = nil
-        timeoutTask?.cancel()
-        timeoutTask = nil
         generation += 1
-        player.pause()
-        player.replaceCurrentItem(with: nil)
-        cleanupObservers()
+        activeSlot.reset()
+        pendingSlot.reset()
         isReady = false
         activeSeriesID = nil
         currentSeriesID = nil
@@ -130,141 +240,170 @@ final class FeedPreviewCoordinator: ObservableObject {
         }
     }
 
-    private func scheduleAttempt(seriesID: String, delay: Double) {
+    /// 预取下一张卡片：仅使用 pending 槽位，快速滑动时取消过期预热。
+    func preload(seriesID: String) {
+        guard shouldPlay, !isPaused, !seriesID.isEmpty, seriesID != currentSeriesID else { return }
+        let slot = pendingSlot
+        if slot.seriesID == seriesID, slot.item != nil || slot.prepareTask != nil { return }
+        slot.reset()
+        slot.seriesID = seriesID
+        slot.player.isMuted = true
+        slot.player.volume = 0
+        let token = UUID()
+        slot.prepareToken = token
+        log("preload start series=\(seriesID)")
+        slot.prepareTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.preparePreload(seriesID: seriesID, slot: slot, token: token)
+        }
+    }
+
+    // MARK: - Active load
+
+    private func scheduleActiveLoad(seriesID: String, slot: FeedPlayerSlot, generation gen: Int, delay: Double) {
         focusTask?.cancel()
-        generation += 1
-        let gen = generation
         focusTask = Task { @MainActor [weak self] in
             if delay > 0 {
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             }
             guard !Task.isCancelled, let self else { return }
-            guard self.generation == gen, self.currentSeriesID == seriesID, self.shouldPlay, !self.isPaused else { return }
-            await self.load(seriesID: seriesID, generation: gen)
+            guard self.generation == gen, self.currentSeriesID == seriesID, self.activeSlot === slot, self.shouldPlay, !self.isPaused else { return }
+            await self.loadActive(seriesID: seriesID, slot: slot, generation: gen)
         }
     }
 
-    private func pauseAndDetachItem() {
-        focusTask?.cancel()
-        focusTask = nil
-        timeoutTask?.cancel()
-        timeoutTask = nil
-        player.pause()
-        player.replaceCurrentItem(with: nil)
-        cleanupObservers()
-        isReady = false
-    }
-
-    private func cleanupObservers() {
-        statusObservation?.invalidate()
-        statusObservation = nil
-        if let endObserver {
-            NotificationCenter.default.removeObserver(endObserver)
-            self.endObserver = nil
-        }
-        if let failedToEndObserver {
-            NotificationCenter.default.removeObserver(failedToEndObserver)
-            self.failedToEndObserver = nil
-        }
-    }
-
-    private func load(seriesID: String, generation gen: Int) async {
-        guard gen == generation, currentSeriesID == seriesID, shouldPlay, !isPaused else { return }
+    private func loadActive(seriesID: String, slot: FeedPlayerSlot, generation gen: Int) async {
+        guard gen == generation, currentSeriesID == seriesID, activeSlot === slot, shouldPlay, !isPaused else { return }
         let startedAt = Date()
         log("load start series=\(seriesID) gen=\(gen)")
-        startTimeout(seriesID: seriesID, generation: gen)
+        startTimeout(seriesID: seriesID, slot: slot, generation: gen)
 
         do {
-            // 与 PlayerHost 一致：不要求 Keychain token 非空；APIClient 会自动带可用 Bearer + URLSession Cookie。
-            let token = await KeychainStore.shared.loadToken()
-            let tokenState = (token?.isEmpty == false) ? "present" : "nil"
-            await KeychainStore.shared.restoreCookies(baseURL: APIClient.shared.baseURL)
-            guard !Task.isCancelled, gen == generation, currentSeriesID == seriesID, shouldPlay, !isPaused else { return }
+            // 与 PlayerHost 一致：不要求 Keychain token 非空；APIClient 自动带可用 Bearer + URLSession Cookie。
             let baseURL = APIClient.shared.baseURL
-            let matchingCookies = (HTTPCookieStorage.shared.cookies(for: baseURL) ?? [])
+            let cookies = (HTTPCookieStorage.shared.cookies(for: baseURL) ?? [])
                 .filter { $0.name == KeychainStore.sessionCookieName }
-            let allCookies = (HTTPCookieStorage.shared.cookies ?? [])
-                .filter { $0.name == KeychainStore.sessionCookieName }
-            let domains = Set(allCookies.map(\.domain)).sorted().joined(separator: ",")
-            log("load auth series=\(seriesID) token=\(tokenState) hg_session_for_base=\(matchingCookies.count) total_hg_session=\(allCookies.count) domains=\(domains)")
+            log("load auth series=\(seriesID) hg_session_for_base=\(cookies.count)")
 
-            let resp = try await APIClient.shared.fetchEpisodes(seriesID: seriesID)
-            guard !Task.isCancelled, gen == generation, currentSeriesID == seriesID, shouldPlay, !isPaused else { return }
+            let resp = try await episodesForPreview(seriesID: seriesID)
+            guard !Task.isCancelled, gen == generation, currentSeriesID == seriesID, activeSlot === slot, shouldPlay, !isPaused else { return }
             let playable = resp.episodes.filter { !$0.vid.isEmpty }
             log("load episodes series=\(seriesID) total=\(resp.episodes.count) playable=\(playable.count) elapsed=\(String(format: "%.2f", Date().timeIntervalSince(startedAt)))s")
             guard let episode = playable.first else {
-                handleFailure(seriesID: seriesID, generation: gen, reason: "暂无可播剧集")
+                handleActiveFailure(seriesID: seriesID, slot: slot, generation: gen, reason: "暂无可播剧集")
                 return
             }
             guard let url = APIClient.shared.streamURL(vid: episode.vid) else {
-                handleFailure(seriesID: seriesID, generation: gen, reason: "取流地址无效")
+                handleActiveFailure(seriesID: seriesID, slot: slot, generation: gen, reason: "取流地址无效")
                 return
             }
             let headers = assetHeaders(for: url)
-            log("load stream series=\(seriesID) ep=\(episode.index) vid=\(episode.vid) scheme=\(url.scheme ?? "-") headerKeys=\(headers.keys.sorted().joined(separator: ","))")
+            log("load stream series=\(seriesID) ep=\(episode.index) vid=\(episode.vid) headerKeys=\(headers.keys.sorted().joined(separator: ","))")
+            Task { _ = try? await APIClient.shared.prewarm(vid: episode.vid, quality: "best") }
 
-            let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
-            let item = AVPlayerItem(asset: asset)
-            configureAudioSession()
-
-            statusObservation = item.observe(\.status, options: [.new]) { [weak self] observed, _ in
-                let status = observed.status
-                let errorText = observed.error?.localizedDescription ?? ""
-                Task { @MainActor [weak self] in
-                    self?.handleStatus(status, errorText: errorText, generation: gen)
-                }
-            }
-            endObserver = NotificationCenter.default.addObserver(
-                forName: .AVPlayerItemDidPlayToEndTime,
-                object: item,
-                queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    self?.loopCurrent()
-                }
-            }
-            failedToEndObserver = NotificationCenter.default.addObserver(
-                forName: .AVPlayerItemFailedToPlayToEndTime,
-                object: item,
-                queue: .main
-            ) { [weak self] note in
-                let err = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription ?? "unknown"
-                Task { @MainActor [weak self] in
-                    self?.handleFailedToPlayToEnd(errorText: err, generation: gen)
-                }
-            }
-            player.isMuted = true
-            player.replaceCurrentItem(with: item)
+            let item = makeItem(url: url, headers: headers)
+            installObservers(for: item, slot: slot, seriesID: seriesID)
+            slot.item = item
+            slot.isReady = false
+            slot.player.isMuted = false
+            slot.player.volume = 1.0
+            slot.player.replaceCurrentItem(with: item)
             log("load item replaced series=\(seriesID) initialStatus=\(item.status.rawValue) elapsed=\(String(format: "%.2f", Date().timeIntervalSince(startedAt)))s")
             if item.status == .readyToPlay {
-                handleStatus(.readyToPlay, errorText: "", generation: gen)
+                handleActiveStatus(.readyToPlay, errorText: "", item: item, seriesID: seriesID)
             }
         } catch is CancellationError {
             log("load cancelled series=\(seriesID)")
             return
         } catch let error as APIError {
-            guard gen == generation, currentSeriesID == seriesID else { return }
+            guard gen == generation, currentSeriesID == seriesID, activeSlot === slot else { return }
             log("load APIError series=\(seriesID) \(describeAPIError(error))")
             switch error {
             case .unauthorized:
-                // APIClient 401 已触发 clearSession + SessionStore 自动登出；这里只记录并提示准确文案
-                handleFailure(seriesID: seriesID, generation: gen, reason: "登录已过期")
+                handleActiveFailure(seriesID: seriesID, slot: slot, generation: gen, reason: "登录已过期")
             case .http(let status, let detail):
-                handleFailure(seriesID: seriesID, generation: gen, reason: shortReason(status: status, detail: detail))
+                handleActiveFailure(seriesID: seriesID, slot: slot, generation: gen, reason: shortReason(status: status, detail: detail))
             case .network:
-                handleFailure(seriesID: seriesID, generation: gen, reason: "网络异常")
+                handleActiveFailure(seriesID: seriesID, slot: slot, generation: gen, reason: "网络异常")
             case .decoding:
-                handleFailure(seriesID: seriesID, generation: gen, reason: "数据解析失败")
+                handleActiveFailure(seriesID: seriesID, slot: slot, generation: gen, reason: "数据解析失败")
             case .invalidURL:
-                handleFailure(seriesID: seriesID, generation: gen, reason: "地址无效")
+                handleActiveFailure(seriesID: seriesID, slot: slot, generation: gen, reason: "地址无效")
             case .server:
-                handleFailure(seriesID: seriesID, generation: gen, reason: "加载失败")
+                handleActiveFailure(seriesID: seriesID, slot: slot, generation: gen, reason: "加载失败")
             }
         } catch {
-            guard gen == generation, currentSeriesID == seriesID else { return }
+            guard gen == generation, currentSeriesID == seriesID, activeSlot === slot else { return }
             log("load failed series=\(seriesID) error=\(error.localizedDescription)")
-            handleFailure(seriesID: seriesID, generation: gen, reason: shortReason(for: error))
+            handleActiveFailure(seriesID: seriesID, slot: slot, generation: gen, reason: shortReason(for: error))
         }
+    }
+
+    // MARK: - Pending preload
+
+    private func preparePreload(seriesID: String, slot: FeedPlayerSlot, token: UUID) async {
+        let startedAt = Date()
+        do {
+            let resp = try await episodesForPreview(seriesID: seriesID)
+            guard !Task.isCancelled, slot.prepareToken == token, slot.seriesID == seriesID, shouldPlay, !isPaused else { return }
+            guard let episode = resp.episodes.first(where: { !$0.vid.isEmpty }),
+                  let url = APIClient.shared.streamURL(vid: episode.vid) else {
+                log("preload no playable series=\(seriesID)")
+                slot.prepareTask = nil
+                if slot === activeSlot {
+                    handleActiveFailure(seriesID: seriesID, slot: slot, generation: generation, reason: "暂无可播剧集")
+                }
+                return
+            }
+            Task { _ = try? await APIClient.shared.prewarm(vid: episode.vid, quality: "best") }
+            let headers = assetHeaders(for: url)
+            let item = makeItem(url: url, headers: headers)
+            installObservers(for: item, slot: slot, seriesID: seriesID)
+            slot.item = item
+            slot.isReady = false
+            let isActive = slot === activeSlot
+            slot.player.isMuted = !isActive
+            slot.player.volume = isActive ? 1.0 : 0.0
+            if isActive { configureAudioSession() }
+            slot.player.replaceCurrentItem(with: item)
+            if !isActive {
+                // 预热：开始缓冲首段但不播放（pending 槽位静音、不绑定 layer）
+                slot.player.prerollAtRate(1.0, completionHandler: nil)
+            }
+            slot.prepareTask = nil
+            log("preload item attached series=\(seriesID) ep=\(episode.index) vid=\(episode.vid) active=\(isActive) elapsed=\(String(format: "%.2f", Date().timeIntervalSince(startedAt)))s")
+            if isActive, item.status == .readyToPlay {
+                handleActiveStatus(.readyToPlay, errorText: "", item: item, seriesID: seriesID)
+            }
+        } catch is CancellationError {
+            log("preload cancelled series=\(seriesID)")
+        } catch {
+            log("preload failed series=\(seriesID) error=\(error.localizedDescription)")
+            slot.prepareTask = nil
+            if slot === activeSlot, slot.seriesID == seriesID {
+                handleActiveFailure(seriesID: seriesID, slot: slot, generation: generation, reason: shortReason(for: error))
+            }
+        }
+    }
+
+    private func episodesForPreview(seriesID: String) async throws -> HGEpisodesResponse {
+        let baseURL = APIClient.shared.baseURL
+        let userID = SessionStore.shared.user?.id ?? ""
+        if let cached = FeedEpisodeCache.shared.response(seriesID: seriesID, baseURL: baseURL, userID: userID) {
+            log("episodes cache hit series=\(seriesID) episodes=\(cached.episodes.count)")
+            return cached
+        }
+        let resp = try await APIClient.shared.fetchEpisodes(seriesID: seriesID)
+        FeedEpisodeCache.shared.store(resp, seriesID: seriesID, baseURL: baseURL, userID: userID)
+        log("episodes fetched series=\(seriesID) episodes=\(resp.episodes.count)")
+        return resp
+    }
+
+    private func makeItem(url: URL, headers: [String: String]) -> AVPlayerItem {
+        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        let item = AVPlayerItem(asset: asset)
+        item.preferredForwardBufferDuration = 2.0
+        return item
     }
 
     /// 与 PlayerViewModel.assetOptions 完全一致：streamHeaders 缺 Cookie 时合并全部 Cookie。
@@ -283,41 +422,83 @@ final class FeedPreviewCoordinator: ObservableObject {
         return headers
     }
 
-    private func startTimeout(seriesID: String, generation gen: Int) {
-        timeoutTask?.cancel()
-        let timeout = loadTimeout
-        timeoutTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-            guard !Task.isCancelled, let self else { return }
-            guard self.generation == gen, self.currentSeriesID == seriesID, !self.isReady else { return }
-            self.log("timeout series=\(seriesID) after \(timeout)s")
-            self.handleFailure(seriesID: seriesID, generation: gen, reason: "加载超时")
+    // MARK: - Item observers & status
+
+    private func installObservers(for item: AVPlayerItem, slot: FeedPlayerSlot, seriesID: String) {
+        slot.statusObs?.invalidate()
+        if let endObs = slot.endObs {
+            NotificationCenter.default.removeObserver(endObs)
+            slot.endObs = nil
+        }
+        if let failedObs = slot.failedObs {
+            NotificationCenter.default.removeObserver(failedObs)
+            slot.failedObs = nil
+        }
+        slot.statusObs = item.observe(\.status, options: [.new]) { [weak self, weak slot] observed, _ in
+            let status = observed.status
+            let errorText = observed.error?.localizedDescription ?? ""
+            Task { @MainActor [weak self, weak slot] in
+                guard let self, let slot else { return }
+                self.handleSlotStatus(status, errorText: errorText, item: observed, slot: slot, seriesID: seriesID)
+            }
+        }
+        slot.endObs = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self, weak slot] _ in
+            Task { @MainActor [weak self, weak slot] in
+                guard let self, let slot else { return }
+                guard slot === self.activeSlot, slot.seriesID == self.currentSeriesID, slot.item === item else { return }
+                self.loopCurrent()
+            }
+        }
+        slot.failedObs = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self, weak slot] note in
+            let err = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription ?? "unknown"
+            Task { @MainActor [weak self, weak slot] in
+                guard let self, let slot else { return }
+                self.handleFailedToPlayToEnd(errorText: err, item: item, slot: slot, seriesID: seriesID)
+            }
         }
     }
 
-    private func handleStatus(_ status: AVPlayerItem.Status, errorText: String, generation gen: Int) {
-        guard gen == generation, currentSeriesID != nil else { return }
-        log("item status=\(status.rawValue) series=\(currentSeriesID ?? "-") error=\(errorText)")
+    private func handleSlotStatus(_ status: AVPlayerItem.Status, errorText: String, item: AVPlayerItem, slot: FeedPlayerSlot, seriesID: String) {
+        guard slot.item === item, slot.seriesID == seriesID else { return }
+        if slot === activeSlot {
+            handleActiveStatus(status, errorText: errorText, item: item, seriesID: seriesID)
+        } else if slot === pendingSlot {
+            switch status {
+            case .readyToPlay:
+                slot.isReady = true
+                log("preload ready series=\(seriesID)")
+            case .failed:
+                log("preload item failed series=\(seriesID) \(describeItemError(item))")
+                slot.reset()
+            case .unknown:
+                break
+            @unknown default:
+                break
+            }
+        }
+    }
+
+    private func handleActiveStatus(_ status: AVPlayerItem.Status, errorText: String, item: AVPlayerItem, seriesID: String) {
+        guard seriesID == currentSeriesID, activeSlot.item === item else { return }
+        log("item status=\(status.rawValue) series=\(seriesID) error=\(errorText)")
         switch status {
         case .readyToPlay:
-            timeoutTask?.cancel()
-            timeoutTask = nil
+            activeSlot.timeoutTask?.cancel()
+            activeSlot.timeoutTask = nil
             guard shouldPlay, !isPaused else { return }
-            configureAudioSession()
-            isReady = true
-            if let sid = currentSeriesID { activeSeriesID = sid }
-            failureText = nil
-            failedSeriesID = nil
-            consecutiveFailures = 0
-            player.isMuted = true
-            player.play()
-            log("ready -> play series=\(currentSeriesID ?? "-") muted=\(player.isMuted)")
+            startPlayback(slot: activeSlot, seriesID: seriesID, reason: "ready")
         case .failed:
-            if let sid = currentSeriesID {
-                let detail = describeItemError(player.currentItem)
-                log("item failed detail series=\(sid) \(detail)")
-                handleFailure(seriesID: sid, generation: gen, reason: itemFailureReason(player.currentItem))
-            }
+            let detail = describeItemError(item)
+            log("item failed detail series=\(seriesID) \(detail)")
+            handleActiveFailure(seriesID: seriesID, slot: activeSlot, generation: generation, reason: itemFailureReason(item))
         case .unknown:
             break
         @unknown default:
@@ -325,14 +506,34 @@ final class FeedPreviewCoordinator: ObservableObject {
         }
     }
 
-    private func handleFailedToPlayToEnd(errorText: String, generation gen: Int) {
-        guard gen == generation, let sid = currentSeriesID else { return }
-        let detail = describeItemError(player.currentItem)
-        log("failedToPlayToEnd series=\(sid) error=\(errorText) \(detail)")
-        handleFailure(seriesID: sid, generation: gen, reason: itemFailureReason(player.currentItem))
+    private func startPlayback(slot: FeedPlayerSlot, seriesID: String, reason: String) {
+        guard slot === activeSlot, slot.seriesID == seriesID, shouldPlay, !isPaused else { return }
+        configureAudioSession()
+        isReady = true
+        slot.isReady = true
+        activeSeriesID = seriesID
+        failureText = nil
+        failedSeriesID = nil
+        consecutiveFailures = 0
+        slot.player.isMuted = false
+        slot.player.volume = 1.0
+        slot.player.playImmediately(atRate: 1.0)
+        log("play series=\(seriesID) reason=\(reason) muted=\(slot.player.isMuted) volume=\(slot.player.volume)")
     }
 
-    private func handleTimeControlStatus(_ status: AVPlayer.TimeControlStatus, waitingReason: String) {
+    private func handleFailedToPlayToEnd(errorText: String, item: AVPlayerItem, slot: FeedPlayerSlot, seriesID: String) {
+        guard slot.item === item, slot.seriesID == seriesID else { return }
+        let detail = describeItemError(item)
+        log("failedToPlayToEnd series=\(seriesID) error=\(errorText) \(detail)")
+        if slot === activeSlot {
+            handleActiveFailure(seriesID: seriesID, slot: slot, generation: generation, reason: itemFailureReason(item))
+        } else {
+            slot.reset()
+        }
+    }
+
+    private func handleTimeControlStatus(_ status: AVPlayer.TimeControlStatus, waitingReason: String, player: AVPlayer) {
+        guard player === currentPlayer else { return }
         log("timeControl=\(status.rawValue) waiting=\(waitingReason) series=\(currentSeriesID ?? "-") ready=\(isReady)")
         guard shouldPlay, !isPaused, let sid = currentSeriesID else { return }
         if status == .playing {
@@ -347,10 +548,31 @@ final class FeedPreviewCoordinator: ObservableObject {
         }
     }
 
-    private func handleFailure(seriesID: String, generation gen: Int, reason: String) {
-        guard gen == generation, currentSeriesID == seriesID else { return }
-        log("failure series=\(seriesID) reason=\(reason) count=\(consecutiveFailures + 1) playerError=\(player.error?.localizedDescription ?? "-") item=\(describeItemError(player.currentItem))")
-        pauseAndDetachItem()
+    private func startTimeout(seriesID: String, slot: FeedPlayerSlot, generation gen: Int) {
+        slot.timeoutTask?.cancel()
+        let timeout = loadTimeout
+        slot.timeoutTask = Task { @MainActor [weak self, weak slot] in
+            try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+            guard !Task.isCancelled, let self, let slot else { return }
+            guard self.generation == gen, self.currentSeriesID == seriesID, self.activeSlot === slot, !self.isReady else { return }
+            self.log("timeout series=\(seriesID) after \(timeout)s")
+            self.handleActiveFailure(seriesID: seriesID, slot: slot, generation: gen, reason: "加载超时")
+        }
+    }
+
+    private func handleActiveFailure(seriesID: String, slot: FeedPlayerSlot, generation gen: Int, reason: String) {
+        guard gen == generation, currentSeriesID == seriesID, activeSlot === slot, slot.seriesID == seriesID else { return }
+        log("failure series=\(seriesID) reason=\(reason) count=\(consecutiveFailures + 1) playerError=\(slot.player.error?.localizedDescription ?? "-") item=\(describeItemError(slot.item))")
+        focusTask?.cancel()
+        focusTask = nil
+        slot.cancelTasks()
+        slot.player.pause()
+        slot.player.cancelPendingPrerolls()
+        slot.player.replaceCurrentItem(with: nil)
+        slot.cleanupObservers()
+        slot.item = nil
+        slot.isReady = false
+        isReady = false
         activeSeriesID = seriesID
         guard shouldPlay, !isPaused else { return }
         consecutiveFailures += 1
@@ -358,7 +580,7 @@ final class FeedPreviewCoordinator: ObservableObject {
         failedSeriesID = seriesID
         let delay = retryDelay(for: consecutiveFailures)
         log("retry scheduled series=\(seriesID) delay=\(delay)s")
-        scheduleAttempt(seriesID: seriesID, delay: delay)
+        scheduleActiveLoad(seriesID: seriesID, slot: slot, generation: gen, delay: delay)
     }
 
     private func retryDelay(for count: Int) -> Double {
@@ -370,6 +592,16 @@ final class FeedPreviewCoordinator: ObservableObject {
         default: return 15.0
         }
     }
+
+    private func loopCurrent() {
+        let slot = activeSlot
+        guard shouldPlay, isReady, slot.item != nil, slot === activeSlot else { return }
+        slot.player.seek(to: .zero)
+        slot.player.play()
+        log("loop series=\(currentSeriesID ?? "-")")
+    }
+
+    // MARK: - Error descriptions
 
     private func shortReason(for error: Error) -> String {
         if let apiError = error as? APIError {
@@ -445,13 +677,6 @@ final class FeedPreviewCoordinator: ObservableObject {
             }
         }
         return "视频加载失败"
-    }
-
-    private func loopCurrent() {
-        guard shouldPlay, isReady, player.currentItem != nil else { return }
-        player.seek(to: .zero)
-        player.play()
-        log("loop series=\(currentSeriesID ?? "-")")
     }
 
     private func log(_ message: String) {

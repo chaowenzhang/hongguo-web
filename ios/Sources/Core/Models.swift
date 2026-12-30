@@ -533,7 +533,7 @@ struct HGDrama: Codable, Identifiable, Equatable {
     }
 }
 
-struct HGEpisode: Decodable, Identifiable, Equatable {
+struct HGEpisode: Codable, Identifiable, Equatable {
     let index: Int
     let vid: String
     let title: String
@@ -570,11 +570,22 @@ struct HGEpisode: Decodable, Identifiable, Equatable {
         diggedCount = HGDecode.int(c, .diggedCount)
     }
 
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(index, forKey: .index)
+        try c.encode(vid, forKey: .vid)
+        try c.encode(title, forKey: .title)
+        try c.encode(duration, forKey: .duration)
+        try c.encode(cover, forKey: .cover)
+        try c.encode(commentCount, forKey: .commentCount)
+        try c.encode(diggedCount, forKey: .diggedCount)
+    }
+
     var id: Int { index }
     var coverURL: URL? { HGURL.resolve(cover) }
 }
 
-struct HGDramaDetail: Decodable, Equatable {
+struct HGDramaDetail: Codable, Equatable {
     let seriesID: String
     let title: String
     let abstract: String
@@ -616,13 +627,30 @@ struct HGDramaDetail: Decodable, Equatable {
         celebrities = (try? c.decodeIfPresent([[String: String]].self, forKey: .celebrities)) ?? []
     }
 
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(seriesID, forKey: .seriesID)
+        try c.encode(title, forKey: .title)
+        try c.encode(abstract, forKey: .abstract)
+        try c.encode(copyright, forKey: .copyright)
+        try c.encode(episodeCount, forKey: .episodeCount)
+        try c.encode(status, forKey: .status)
+        try c.encode(playCount, forKey: .playCount)
+        try c.encode(followedCount, forKey: .followedCount)
+        try c.encode(createTime, forKey: .createTime)
+        try c.encode(cover, forKey: .cover)
+        try c.encode(categories, forKey: .categories)
+        try c.encode(tags, forKey: .tags)
+        try c.encode(celebrities, forKey: .celebrities)
+    }
+
     var id: String { seriesID }
     var coverURL: URL? { HGURL.resolve(cover) }
     var description: String { abstract }
     var category: [String] { categories }
 }
 
-struct HGEpisodesResponse: Decodable {
+struct HGEpisodesResponse: Codable {
     let meta: HGDramaDetail
     let episodes: [HGEpisode]
 
@@ -637,6 +665,12 @@ struct HGEpisodesResponse: Decodable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         meta = (try? c.decodeIfPresent(HGDramaDetail.self, forKey: .meta)) ?? HGDramaDetail.empty
         episodes = (try? c.decodeIfPresent([HGEpisode].self, forKey: .episodes)) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(meta, forKey: .meta)
+        try c.encode(episodes, forKey: .episodes)
     }
 }
 
