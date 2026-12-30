@@ -269,6 +269,9 @@ struct HomeFeedView: View {
     @State private var toastText: String?
     @State private var embyBusyID: String?
     @State private var loadGeneration = 0
+    @State private var hasUserScrolled = false
+    @State private var scrollResetToken = 0
+    @State private var scrollAnchorToken = 0
 
     init(isActive: Bool, userID: String) {
         self.isActive = isActive
@@ -308,16 +311,18 @@ struct HomeFeedView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: 6) {
             categoryBar
             feedArea
-                .padding(.top, 6)
         }
         .background(Color.hgPlayerBg.ignoresSafeArea())
         .task(id: selectedCategory.id) {
             await loadCategory(selectedCategory)
         }
         .onChange(of: currentID) { _, newID in
+            if let newID, newID != items.first?.id {
+                hasUserScrolled = true
+            }
             markShownIfNeeded(newID)
             schedulePreviewForCurrent()
         }
@@ -480,37 +485,49 @@ struct HomeFeedView: View {
                     }
                     .transition(.opacity)
                 } else {
-                    ScrollView(.vertical, showsIndicators: false) {
-                        LazyVStack(spacing: 0) {
-                            ForEach(items) { drama in
-                                let idx = items.firstIndex(where: { $0.id == drama.id }) ?? 0
-                                let showVideo = preview.activeSeriesID == drama.seriesID && preview.isReady
-                                FeedCardView(
-                                    drama: drama,
-                                    index: idx,
-                                    total: items.count,
-                                    isFavorite: library.isFavorite(drama.seriesID),
-                                    seenEpisode: library.lastEpisode(for: drama.seriesID),
-                                    isAdmin: session.isAdmin,
-                                    embyBusy: embyBusyID == drama.seriesID,
-                                    previewPlayer: preview.player,
-                                    showVideo: showVideo,
-                                    onPlay: { openPlayer(drama, startEpisode: nil) },
-                                    onDetail: { detailDrama = drama },
-                                    onFavorite: { toggleFavorite(drama) },
-                                    onShare: { shareDrama = drama },
-                                    onEmby: { Task { await addEmby(drama) } }
-                                )
-                                .frame(width: geo.size.width, height: geo.size.height)
-                                .clipped()
-                                .id(drama.id)
+                    ScrollViewReader { proxy in
+                        ScrollView(.vertical, showsIndicators: false) {
+                            LazyVStack(spacing: 0) {
+                                ForEach(items) { drama in
+                                    let idx = items.firstIndex(where: { $0.id == drama.id }) ?? 0
+                                    let showVideo = preview.activeSeriesID == drama.seriesID && preview.isReady
+                                    FeedCardView(
+                                        drama: drama,
+                                        index: idx,
+                                        total: items.count,
+                                        isFavorite: library.isFavorite(drama.seriesID),
+                                        seenEpisode: library.lastEpisode(for: drama.seriesID),
+                                        isAdmin: session.isAdmin,
+                                        embyBusy: embyBusyID == drama.seriesID,
+                                        previewPlayer: preview.player,
+                                        showVideo: showVideo,
+                                        onPlay: { openPlayer(drama, startEpisode: nil) },
+                                        onDetail: { detailDrama = drama },
+                                        onFavorite: { toggleFavorite(drama) },
+                                        onShare: { shareDrama = drama },
+                                        onEmby: { Task { await addEmby(drama) } }
+                                    )
+                                    .frame(width: geo.size.width, height: geo.size.height)
+                                    .clipped()
+                                    .id(drama.id)
+                                }
+                            }
+                            .scrollTargetLayout()
+                        }
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .scrollTargetBehavior(.paging)
+                        .scrollPosition(id: $currentID, anchor: .top)
+                        .clipped()
+                        .onChange(of: scrollAnchorToken) { _, _ in
+                            guard let target = currentID else { return }
+                            DispatchQueue.main.async {
+                                withTransaction(Transaction(animation: nil)) {
+                                    proxy.scrollTo(target, anchor: .top)
+                                }
                             }
                         }
-                        .scrollTargetLayout()
                     }
-                    .scrollTargetBehavior(.paging)
-                    .scrollPosition(id: $currentID)
-                    .clipped()
+                    .id("\(selectedCategory.id)-\(scrollResetToken)")
                     .transition(.opacity)
                 }
             }
@@ -534,7 +551,7 @@ struct HomeFeedView: View {
                 shownIDs: Set(cached.shownIDs),
                 lastFirstID: cached.lastFirstID
             )
-            applyOrder(result.order, cat: cat, pool: cached.items, shownIDs: result.shownIDs, lastFirstID: result.lastFirstID, preserveCurrentID: false)
+            applyOrder(result.order, cat: cat, pool: cached.items, shownIDs: result.shownIDs, lastFirstID: result.lastFirstID, keepCurrentPage: false)
             loading = false
             errorMessage = nil
         } else {
@@ -543,6 +560,8 @@ struct HomeFeedView: View {
             currentID = nil
             loading = true
             errorMessage = nil
+            hasUserScrolled = false
+            scrollResetToken += 1
         }
     }
 
@@ -571,7 +590,7 @@ struct HomeFeedView: View {
                     shownIDs: Set(cached.shownIDs),
                     lastFirstID: cached.lastFirstID
                 )
-                applyOrder(result.order, cat: cat, pool: cached.items, shownIDs: result.shownIDs, lastFirstID: result.lastFirstID, preserveCurrentID: false)
+                applyOrder(result.order, cat: cat, pool: cached.items, shownIDs: result.shownIDs, lastFirstID: result.lastFirstID, keepCurrentPage: false)
                 loading = false
                 errorMessage = nil
             } else {
@@ -587,7 +606,7 @@ struct HomeFeedView: View {
                     shownIDs: Set(cached.shownIDs),
                     lastFirstID: cached.lastFirstID
                 )
-                applyOrder(result.order, cat: cat, pool: cached.items, shownIDs: result.shownIDs, lastFirstID: result.lastFirstID, preserveCurrentID: false)
+                applyOrder(result.order, cat: cat, pool: cached.items, shownIDs: result.shownIDs, lastFirstID: result.lastFirstID, keepCurrentPage: false)
                 loading = false
                 errorMessage = nil
             } else {
@@ -624,6 +643,7 @@ struct HomeFeedView: View {
                 } else {
                     loading = false
                     showToast("暂无新内容，已保留当前列表")
+                    schedulePreviewSoon()
                 }
                 return
             }
@@ -633,7 +653,7 @@ struct HomeFeedView: View {
                 shownIDs: Set(state?.shownIDs ?? []),
                 lastFirstID: state?.lastFirstID
             )
-            applyOrder(result.order, cat: cat, pool: pool, shownIDs: result.shownIDs, lastFirstID: result.lastFirstID, preserveCurrentID: !forceNetworkRefresh)
+            applyOrder(result.order, cat: cat, pool: pool, shownIDs: result.shownIDs, lastFirstID: result.lastFirstID, keepCurrentPage: !forceNetworkRefresh)
             loading = false
             errorMessage = nil
         } catch is CancellationError {
@@ -646,6 +666,7 @@ struct HomeFeedView: View {
             } else {
                 loading = false
                 showToast("网络不佳，已展示缓存内容")
+                schedulePreviewSoon()
             }
         }
     }
@@ -656,7 +677,7 @@ struct HomeFeedView: View {
         pool: [HGDrama],
         shownIDs: Set<String>,
         lastFirstID: String?,
-        preserveCurrentID: Bool
+        keepCurrentPage: Bool
     ) {
         loadedCategoryID = cat.id
         let baseURL = APIClient.shared.baseURL
@@ -681,15 +702,31 @@ struct HomeFeedView: View {
         persistCache()
 
         let oldID = currentID
-        items = order
+        let canKeep = keepCurrentPage && hasUserScrolled && oldID != nil && order.contains(where: { $0.id == oldID })
         let newID: String?
-        if preserveCurrentID, let oldID, order.contains(where: { $0.id == oldID }) {
+        if canKeep {
             newID = oldID
         } else {
             newID = order.first?.id
         }
+        items = order
         currentID = newID
+        if canKeep {
+            // 用户已翻页：保持当前卡片并锚定到页顶
+            scrollAnchorToken += 1
+        } else {
+            // 冷启动/切分类/换一批/未滚动时：重建 ScrollView 从洗牌后的第 1 项整页开始
+            hasUserScrolled = false
+            scrollResetToken += 1
+            schedulePreviewSoon()
+        }
         markShownIfNeeded(newID)
+    }
+
+    private func schedulePreviewSoon() {
+        DispatchQueue.main.async {
+            schedulePreviewForCurrent()
+        }
     }
 
     private func markShownIfNeeded(_ seriesID: String?) {
@@ -718,6 +755,7 @@ struct HomeFeedView: View {
               !loading, let id = currentID, let drama = items.first(where: { $0.id == id }) else {
             return
         }
+        if preview.activeSeriesID == drama.seriesID { return }
         preview.focus(seriesID: drama.seriesID, delay: 0.35)
     }
 
@@ -788,11 +826,6 @@ private struct FeedSkeletonView: View {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(Color.white.opacity(0.07))
                     .frame(width: min(geo.size.width - 88, 230), height: min(geo.size.height * 0.5, 320))
-                    .overlay(
-                        Image(systemName: "play.rectangle")
-                            .font(.system(size: 34, weight: .light))
-                            .foregroundStyle(.white.opacity(0.16))
-                    )
                 VStack(alignment: .leading, spacing: 10) {
                     Spacer()
                     RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -826,29 +859,19 @@ private struct FeedSkeletonView: View {
 // MARK: - 首页卡片（视频预览全屏铺满，无静态海报/无红色 CTA）
 
 private struct FeedVideoPlaceholder: View {
-    let title: String
-
     var body: some View {
         ZStack {
             LinearGradient(
-                colors: [Color(hex: 0x241E1F), Color(hex: 0x151213), Color(hex: 0x0B0A0B)],
+                colors: [Color(hex: 0x221C1D), Color(hex: 0x141112), Color(hex: 0x0B0A0B)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             RadialGradient(
-                colors: [Color.white.opacity(0.06), .clear],
+                colors: [Color.white.opacity(0.05), .clear],
                 center: .center,
-                startRadius: 12,
-                endRadius: 260
+                startRadius: 16,
+                endRadius: 280
             )
-            VStack(spacing: 12) {
-                Text(String((title.isEmpty ? "果" : title).prefix(1)))
-                    .font(.system(size: 66, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.10))
-                Image(systemName: "play.rectangle")
-                    .font(.system(size: 24, weight: .light))
-                    .foregroundStyle(.white.opacity(0.16))
-            }
         }
     }
 }
@@ -873,7 +896,7 @@ private struct FeedCardView: View {
         GeometryReader { geo in
             ZStack {
                 // 视频未就绪/失败时仅展示深色占位，不露出任何带字海报
-                FeedVideoPlaceholder(title: drama.title)
+                FeedVideoPlaceholder()
                     .frame(width: geo.size.width, height: geo.size.height)
 
                 if showVideo {
