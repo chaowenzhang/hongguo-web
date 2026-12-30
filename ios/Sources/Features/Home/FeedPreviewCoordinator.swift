@@ -175,15 +175,18 @@ final class FeedPreviewCoordinator: ObservableObject {
         startTimeout(seriesID: seriesID, generation: gen)
 
         do {
+            // 与 PlayerHost 一致：不要求 Keychain token 非空；APIClient 会自动带可用 Bearer + URLSession Cookie。
             let token = await KeychainStore.shared.loadToken()
-            guard !Task.isCancelled, gen == generation, currentSeriesID == seriesID, shouldPlay, !isPaused else { return }
-            guard let token, !token.isEmpty else {
-                log("load auth not ready: token missing series=\(seriesID)")
-                handleFailure(seriesID: seriesID, generation: gen, reason: "会话未就绪")
-                return
-            }
+            let tokenState = (token?.isEmpty == false) ? "present" : "nil"
             await KeychainStore.shared.restoreCookies(baseURL: APIClient.shared.baseURL)
             guard !Task.isCancelled, gen == generation, currentSeriesID == seriesID, shouldPlay, !isPaused else { return }
+            let baseURL = APIClient.shared.baseURL
+            let matchingCookies = (HTTPCookieStorage.shared.cookies(for: baseURL) ?? [])
+                .filter { $0.name == KeychainStore.sessionCookieName }
+            let allCookies = (HTTPCookieStorage.shared.cookies ?? [])
+                .filter { $0.name == KeychainStore.sessionCookieName }
+            let domains = Set(allCookies.map(\.domain)).sorted().joined(separator: ",")
+            log("load auth series=\(seriesID) token=\(tokenState) hg_session_for_base=\(matchingCookies.count) total_hg_session=\(allCookies.count) domains=\(domains)")
 
             let resp = try await APIClient.shared.fetchEpisodes(seriesID: seriesID)
             guard !Task.isCancelled, gen == generation, currentSeriesID == seriesID, shouldPlay, !isPaused else { return }
@@ -239,9 +242,24 @@ final class FeedPreviewCoordinator: ObservableObject {
         } catch is CancellationError {
             log("load cancelled series=\(seriesID)")
             return
-        } catch APIError.unauthorized {
-            log("load unauthorized series=\(seriesID)")
-            handleFailure(seriesID: seriesID, generation: gen, reason: "会话未就绪")
+        } catch let error as APIError {
+            guard gen == generation, currentSeriesID == seriesID else { return }
+            log("load APIError series=\(seriesID) \(describeAPIError(error))")
+            switch error {
+            case .unauthorized:
+                // APIClient 401 已触发 clearSession + SessionStore 自动登出；这里只记录并提示准确文案
+                handleFailure(seriesID: seriesID, generation: gen, reason: "登录已过期")
+            case .http(let status, let detail):
+                handleFailure(seriesID: seriesID, generation: gen, reason: shortReason(status: status, detail: detail))
+            case .network:
+                handleFailure(seriesID: seriesID, generation: gen, reason: "网络异常")
+            case .decoding:
+                handleFailure(seriesID: seriesID, generation: gen, reason: "数据解析失败")
+            case .invalidURL:
+                handleFailure(seriesID: seriesID, generation: gen, reason: "地址无效")
+            case .server:
+                handleFailure(seriesID: seriesID, generation: gen, reason: "加载失败")
+            }
         } catch {
             guard gen == generation, currentSeriesID == seriesID else { return }
             log("load failed series=\(seriesID) error=\(error.localizedDescription)")
@@ -296,7 +314,9 @@ final class FeedPreviewCoordinator: ObservableObject {
             log("ready -> play series=\(currentSeriesID ?? "-") muted=\(player.isMuted)")
         case .failed:
             if let sid = currentSeriesID {
-                handleFailure(seriesID: sid, generation: gen, reason: "视频加载失败")
+                let detail = describeItemError(player.currentItem)
+                log("item failed detail series=\(sid) \(detail)")
+                handleFailure(seriesID: sid, generation: gen, reason: itemFailureReason(player.currentItem))
             }
         case .unknown:
             break
@@ -307,8 +327,9 @@ final class FeedPreviewCoordinator: ObservableObject {
 
     private func handleFailedToPlayToEnd(errorText: String, generation gen: Int) {
         guard gen == generation, let sid = currentSeriesID else { return }
-        log("failedToPlayToEnd series=\(sid) error=\(errorText)")
-        handleFailure(seriesID: sid, generation: gen, reason: "播放中断")
+        let detail = describeItemError(player.currentItem)
+        log("failedToPlayToEnd series=\(sid) error=\(errorText) \(detail)")
+        handleFailure(seriesID: sid, generation: gen, reason: itemFailureReason(player.currentItem))
     }
 
     private func handleTimeControlStatus(_ status: AVPlayer.TimeControlStatus, waitingReason: String) {
@@ -328,7 +349,7 @@ final class FeedPreviewCoordinator: ObservableObject {
 
     private func handleFailure(seriesID: String, generation gen: Int, reason: String) {
         guard gen == generation, currentSeriesID == seriesID else { return }
-        log("failure series=\(seriesID) reason=\(reason) count=\(consecutiveFailures + 1) playerError=\(player.error?.localizedDescription ?? "-") itemError=\(player.currentItem?.error?.localizedDescription ?? "-")")
+        log("failure series=\(seriesID) reason=\(reason) count=\(consecutiveFailures + 1) playerError=\(player.error?.localizedDescription ?? "-") item=\(describeItemError(player.currentItem))")
         pauseAndDetachItem()
         activeSeriesID = seriesID
         guard shouldPlay, !isPaused else { return }
@@ -353,14 +374,77 @@ final class FeedPreviewCoordinator: ObservableObject {
     private func shortReason(for error: Error) -> String {
         if let apiError = error as? APIError {
             switch apiError {
-            case .unauthorized: return "会话未就绪"
+            case .unauthorized: return "登录已过期"
+            case .http(let status, _): return shortReason(status: status, detail: "")
             case .network: return "网络异常"
-            case .invalidURL: return "取流地址无效"
+            case .invalidURL: return "地址无效"
             case .decoding: return "数据解析失败"
-            case .server: return "服务暂不可用"
+            case .server: return "加载失败"
             }
         }
         return "加载失败"
+    }
+
+    private func shortReason(status: Int, detail: String) -> String {
+        switch status {
+        case 401: return "登录已过期"
+        case 403: return "访问被拒绝（403）"
+        case 404: return "内容不存在（404）"
+        case 429: return "请求过于频繁（429）"
+        case 500...599: return "服务暂不可用（\(status)）"
+        default: return "服务错误（\(status)）"
+        }
+    }
+
+    private func describeAPIError(_ error: APIError) -> String {
+        switch error {
+        case .unauthorized:
+            return "unauthorized(401)"
+        case .http(let status, let detail):
+            return "http(status=\(status), detail=\(detail))"
+        case .server(let message):
+            return "server(\(message))"
+        case .network:
+            return "network"
+        case .decoding:
+            return "decoding"
+        case .invalidURL:
+            return "invalidURL"
+        }
+    }
+
+    private func describeItemError(_ item: AVPlayerItem?) -> String {
+        guard let item else { return "item=nil" }
+        let ns = item.error as NSError?
+        var parts: [String] = [
+            "domain=\(ns?.domain ?? "-")",
+            "code=\(ns?.code ?? 0)",
+            "desc=\(ns?.localizedDescription ?? "-")"
+        ]
+        if let underlying = ns?.userInfo[NSUnderlyingErrorKey] as? NSError {
+            parts.append("underlying=\(underlying.domain)(\(underlying.code)):\(underlying.localizedDescription)")
+        }
+        if let event = item.errorLog()?.events.last {
+            parts.append("httpStatus=\(event.errorStatusCode)")
+            parts.append("errDomain=\(event.errorDomain ?? "-")")
+            parts.append("comment=\(event.errorComment ?? "-")")
+            parts.append("uri=\(event.uri ?? "-")")
+        }
+        return parts.joined(separator: " ")
+    }
+
+    private func itemFailureReason(_ item: AVPlayerItem?) -> String {
+        if let status = item?.errorLog()?.events.last?.errorStatusCode, status > 0 {
+            switch status {
+            case 401: return "视频源鉴权失败（401）"
+            case 403: return "视频源拒绝访问（403）"
+            case 404: return "视频源不存在（404）"
+            case 429: return "视频源限流（429）"
+            case 500...599: return "视频源暂不可用（\(status)）"
+            default: return "视频加载失败（\(status)）"
+            }
+        }
+        return "视频加载失败"
     }
 
     private func loopCurrent() {

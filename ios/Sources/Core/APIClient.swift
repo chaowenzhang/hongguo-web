@@ -1,8 +1,13 @@
 import Foundation
+import OSLog
+
+private let apiSessionLog = Logger(subsystem: "com.chaowenzhang.hongguo", category: "Session")
 
 /// 统一 API 错误。
 enum APIError: Error, LocalizedError, Equatable {
     case unauthorized
+    /// 服务端返回非 2xx：携带 HTTP 状态码与服务端 detail/message。
+    case http(Int, String)
     case server(String)
     case decoding
     case network
@@ -12,6 +17,8 @@ enum APIError: Error, LocalizedError, Equatable {
         switch self {
         case .unauthorized:
             return "未登录或会话已过期，请重新登录"
+        case .http(_, let message):
+            return message
         case .server(let message):
             return message
         case .decoding:
@@ -150,10 +157,10 @@ final class APIClient {
                 await handleUnauthorized()
                 throw APIError.unauthorized
             }
-            throw APIError.server("HTTP \(http.statusCode)")
+            throw APIError.http(http.statusCode, "HTTP \(http.statusCode)")
         }
         guard (200..<300).contains(http.statusCode) else {
-            throw APIError.server(Self.errorMessage(from: data, status: http.statusCode))
+            throw APIError.http(http.statusCode, Self.errorMessage(from: data, status: http.statusCode))
         }
         return data
     }
@@ -196,11 +203,16 @@ final class APIClient {
         let data = try encodeBody(Body(username: username, password: password))
         let response: HGLoginResponse = try await request(method: "POST", path: "/api/auth/login", body: data)
         if !response.token.isEmpty {
-            try? await KeychainStore.shared.saveSession(
-                token: response.token,
-                expiresAt: response.expiresAt,
-                baseURL: baseURL
-            )
+            do {
+                try await KeychainStore.shared.saveSession(
+                    token: response.token,
+                    expiresAt: response.expiresAt,
+                    baseURL: baseURL
+                )
+            } catch {
+                // saveSession 内部已尝试 UserDefaults 兜底并写入持久 Cookie；这里只记录 Keychain OSStatus，不阻断登录。
+                apiSessionLog.error("login saveSession failed (fallback applied): \(error.localizedDescription, privacy: .public)")
+            }
         }
         return response
     }
