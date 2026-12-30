@@ -103,6 +103,7 @@ struct SearchSheetView: View {
                 searchFocused = true
             }
         }
+        .preferredColorScheme(.light)
     }
 
     private var searchBar: some View {

@@ -126,6 +126,7 @@ struct LoginView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(AuthBackground())
+        .preferredColorScheme(.light)
         .onAppear { focus = .username }
     }
 
@@ -253,6 +254,7 @@ struct SetupView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(AuthBackground())
+        .preferredColorScheme(.light)
     }
 
     private func submit() {

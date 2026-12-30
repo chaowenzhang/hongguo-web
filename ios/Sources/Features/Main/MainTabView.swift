@@ -13,42 +13,46 @@ enum MainTab: String, CaseIterable, Identifiable {
         case .mine: return "我的"
         }
     }
-    var icon: String {
-        switch self {
-        case .home: return "house"
-        case .theater: return "square.grid.2x2"
-        case .mine: return "person"
-        }
-    }
-    var selectedIcon: String {
-        switch self {
-        case .home: return "house.fill"
-        case .theater: return "square.grid.2x2.fill"
-        case .mine: return "person.fill"
-        }
-    }
 }
 
-/// 使用系统原生 TabView：iOS 26+ 自动获得系统 Liquid Glass 底部 Tab Bar，
-/// iOS 17–25 使用标准原生 Tab Bar；不自定义着色、不画品牌渐变，完全遵循 HIG。
+/// 使用系统原生 TabView：iOS 18+ 使用新 `Tab` API，在 iOS 26+ 自动获得系统 Liquid Glass 浮动 Tab Bar，
+/// 不自定义尺寸/染色/背景；首页沉浸暗色时状态栏自动切浅色，其余页保持浅色。
 struct MainTabView: View {
     let user: HGUser
     @State private var selection: MainTab = .home
 
     var body: some View {
-        TabView(selection: $selection) {
-            HomeFeedView(isActive: selection == .home)
-                .tabItem { Label("首页", systemImage: "house.fill") }
-                .tag(MainTab.home)
+        tabs
+            .tint(.primary)
+            .preferredColorScheme(selection == .home ? .dark : .light)
+    }
 
-            TheaterView()
-                .tabItem { Label("剧场", systemImage: "square.grid.2x2.fill") }
-                .tag(MainTab.theater)
-
-            MineView(user: user)
-                .tabItem { Label("我的", systemImage: "person.fill") }
-                .tag(MainTab.mine)
+    @ViewBuilder
+    private var tabs: some View {
+        if #available(iOS 18.0, *) {
+            TabView(selection: $selection) {
+                Tab("首页", systemImage: "house", value: MainTab.home) {
+                    HomeFeedView(isActive: selection == .home)
+                }
+                Tab("剧场", systemImage: "square.grid.2x2", value: MainTab.theater) {
+                    TheaterView()
+                }
+                Tab("我的", systemImage: "person", value: MainTab.mine) {
+                    MineView(user: user)
+                }
+            }
+        } else {
+            TabView(selection: $selection) {
+                HomeFeedView(isActive: selection == .home)
+                    .tabItem { Label("首页", systemImage: "house") }
+                    .tag(MainTab.home)
+                TheaterView()
+                    .tabItem { Label("剧场", systemImage: "square.grid.2x2") }
+                    .tag(MainTab.theater)
+                MineView(user: user)
+                    .tabItem { Label("我的", systemImage: "person") }
+                    .tag(MainTab.mine)
+            }
         }
-        .tint(.primary)
     }
 }

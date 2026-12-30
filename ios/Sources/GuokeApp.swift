@@ -20,7 +20,6 @@ struct GuokeApp: App {
                 .environment(session)
                 .environment(library)
                 .environment(downloads)
-                .preferredColorScheme(.light)
                 .tint(Color.hgBrand)
         }
     }
