@@ -212,8 +212,9 @@ struct FeedVideoLayer: UIViewRepresentable {
     func makeUIView(context: Context) -> FeedPlayerLayerUIView {
         let view = FeedPlayerLayerUIView()
         view.backgroundColor = .clear
+        view.clipsToBounds = true
         view.isUserInteractionEnabled = false
-        view.playerLayer.videoGravity = .resizeAspect
+        view.playerLayer.videoGravity = .resizeAspectFill
         view.playerLayer.backgroundColor = UIColor.clear.cgColor
         view.playerLayer.player = player
         return view

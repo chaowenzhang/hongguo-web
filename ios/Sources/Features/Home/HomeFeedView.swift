@@ -248,6 +248,7 @@ enum HomeCategory: Identifiable, Equatable {
 
 struct HomeFeedView: View {
     let isActive: Bool
+    let userID: String
     @Environment(SessionStore.self) private var session
     @Environment(UserLibraryStore.self) private var library
     @Environment(\.scenePhase) private var scenePhase
@@ -255,11 +256,12 @@ struct HomeFeedView: View {
     @Namespace private var categoryNS
 
     @State private var selectedCategory: HomeCategory = .recommend
-    @State private var refreshToken = 0
+    @State private var cacheFile: HomeFeedCacheFile?
     @State private var items: [HGDrama] = []
     @State private var loading = true
     @State private var errorMessage: String?
     @State private var currentID: String?
+    @State private var loadedCategoryID: String?
     @State private var playerRequest: PlayerRequest?
     @State private var detailDrama: HGDrama?
     @State private var shareDrama: HGDrama?
@@ -268,6 +270,43 @@ struct HomeFeedView: View {
     @State private var embyBusyID: String?
     @State private var loadGeneration = 0
 
+    init(isActive: Bool, userID: String) {
+        self.isActive = isActive
+        self.userID = userID
+        let baseURL = APIClient.shared.baseURL
+        let loaded = HomeFeedCache.shared.load(baseURL: baseURL, userID: userID)
+        var initialFile = loaded
+        var initialItems: [HGDrama] = []
+        var initialID: String?
+        var initialLoading = true
+        var initialLoadedCat: String?
+        if var file = loaded,
+           let cached = file.categories[HomeCategory.recommend.id],
+           !cached.items.isEmpty {
+            let result = HomeFeedShuffler.order(
+                pool: cached.items,
+                shownIDs: Set(cached.shownIDs),
+                lastFirstID: cached.lastFirstID
+            )
+            file.categories[HomeCategory.recommend.id] = HomeFeedCategoryCache(
+                items: cached.items,
+                shownIDs: Array(result.shownIDs),
+                lastFirstID: result.lastFirstID,
+                updatedAt: Date()
+            )
+            initialFile = file
+            initialItems = result.order
+            initialID = result.order.first?.id
+            initialLoading = false
+            initialLoadedCat = HomeCategory.recommend.id
+        }
+        _cacheFile = State(initialValue: initialFile)
+        _items = State(initialValue: initialItems)
+        _currentID = State(initialValue: initialID)
+        _loading = State(initialValue: initialLoading)
+        _loadedCategoryID = State(initialValue: initialLoadedCat)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             categoryBar
@@ -275,10 +314,11 @@ struct HomeFeedView: View {
                 .padding(.top, 6)
         }
         .background(Color.hgPlayerBg.ignoresSafeArea())
-        .task(id: "\(selectedCategory.id)-\(refreshToken)") {
+        .task(id: selectedCategory.id) {
             await loadCategory(selectedCategory)
         }
-        .onChange(of: currentID) { _, _ in
+        .onChange(of: currentID) { _, newID in
+            markShownIfNeeded(newID)
             schedulePreviewForCurrent()
         }
         .onChange(of: isActive) { _, active in
@@ -293,6 +333,7 @@ struct HomeFeedView: View {
                 if isActive, playerRequest == nil { resumePreview() }
             } else {
                 preview.pause()
+                if phase == .background { HomeFeedCache.shared.flush() }
             }
         }
         .onChange(of: playerRequest) { _, req in
@@ -307,6 +348,7 @@ struct HomeFeedView: View {
         }
         .onDisappear {
             if playerRequest == nil { preview.stop(clearHistory: true) }
+            HomeFeedCache.shared.flush()
         }
         .onChange(of: showSearch) { _, open in
             handleOverlayChange(open)
@@ -340,9 +382,8 @@ struct HomeFeedView: View {
         HStack(spacing: 2) {
             Menu {
                 Button {
-                    Haptics.selection()
-                    refreshToken += 1
-                } label: { Label("刷新当前分类", systemImage: "arrow.clockwise") }
+                    refreshCurrentCategory()
+                } label: { Label("换一批", systemImage: "shuffle") }
                 Button {
                     showSearch = true
                 } label: { Label("搜索短剧", systemImage: "magnifyingglass") }
@@ -427,7 +468,7 @@ struct HomeFeedView: View {
                 } else if let errorMessage {
                     VStack {
                         Spacer()
-                        HGErrorBanner(message: errorMessage, retry: { Task { await loadCategory(selectedCategory) } })
+                        HGErrorBanner(message: errorMessage, retry: { Task { await loadCategory(selectedCategory, forceNetworkRefresh: true) } })
                         Spacer()
                     }
                     .transition(.opacity)
@@ -483,37 +524,193 @@ struct HomeFeedView: View {
         guard cat != selectedCategory else { return }
         Haptics.selection()
         preview.stop(clearHistory: true)
+        let cached = cacheFile?.categories[cat.id]
         withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
             selectedCategory = cat
         }
+        if let cached, !cached.items.isEmpty {
+            let result = HomeFeedShuffler.order(
+                pool: cached.items,
+                shownIDs: Set(cached.shownIDs),
+                lastFirstID: cached.lastFirstID
+            )
+            applyOrder(result.order, cat: cat, pool: cached.items, shownIDs: result.shownIDs, lastFirstID: result.lastFirstID, preserveCurrentID: false)
+            loading = false
+            errorMessage = nil
+        } else {
+            loadedCategoryID = cat.id
+            items = []
+            currentID = nil
+            loading = true
+            errorMessage = nil
+        }
     }
 
-    private func loadCategory(_ cat: HomeCategory) async {
+    private func refreshCurrentCategory() {
+        Haptics.impact(.light, intensity: 0.5)
+        preview.stop(clearHistory: true)
+        Task { await loadCategory(selectedCategory, forceNetworkRefresh: true) }
+    }
+
+    private func loadCategory(_ cat: HomeCategory, forceNetworkRefresh: Bool = false) async {
         loadGeneration += 1
         let gen = loadGeneration
-        preview.stop(clearHistory: true)
-        loading = true
-        errorMessage = nil
-        items = []
-        currentID = nil
+        let baseURL = APIClient.shared.baseURL
+        if cacheFile == nil {
+            cacheFile = HomeFeedCache.shared.load(baseURL: baseURL, userID: userID)
+        }
+        let cached = cacheFile?.categories[cat.id]
+        let hasCache = !(cached?.items.isEmpty ?? true)
+        let isSame = loadedCategoryID == cat.id
+
+        if !isSame {
+            loadedCategoryID = cat.id
+            if hasCache, let cached {
+                let result = HomeFeedShuffler.order(
+                    pool: cached.items,
+                    shownIDs: Set(cached.shownIDs),
+                    lastFirstID: cached.lastFirstID
+                )
+                applyOrder(result.order, cat: cat, pool: cached.items, shownIDs: result.shownIDs, lastFirstID: result.lastFirstID, preserveCurrentID: false)
+                loading = false
+                errorMessage = nil
+            } else {
+                items = []
+                currentID = nil
+                loading = true
+                errorMessage = nil
+            }
+        } else if items.isEmpty {
+            if hasCache, let cached {
+                let result = HomeFeedShuffler.order(
+                    pool: cached.items,
+                    shownIDs: Set(cached.shownIDs),
+                    lastFirstID: cached.lastFirstID
+                )
+                applyOrder(result.order, cat: cat, pool: cached.items, shownIDs: result.shownIDs, lastFirstID: result.lastFirstID, preserveCurrentID: false)
+                loading = false
+                errorMessage = nil
+            } else {
+                loading = true
+                errorMessage = nil
+            }
+        }
+        markShownIfNeeded(currentID)
+        if cacheFile != nil { persistCache() }
+
         do {
             let fetched: [HGDrama]
             switch cat {
             case .recommend:
-                fetched = try await APIClient.shared.fetchRank(board: .recommend, limit: 30).items
+                fetched = try await APIClient.shared.fetchRank(
+                    board: .recommend,
+                    limit: HomeFeedShuffler.maxItems,
+                    refresh: forceNetworkRefresh
+                ).items
             case .genre(let genre):
-                fetched = try await APIClient.shared.fetchLatest(genre: genre, onlyToday: false, limit: 30).items
+                fetched = try await APIClient.shared.fetchLatest(
+                    genre: genre,
+                    onlyToday: false,
+                    limit: HomeFeedShuffler.maxItems,
+                    refresh: forceNetworkRefresh
+                ).items
             }
-            guard !Task.isCancelled, gen == loadGeneration else { return }
-            items = fetched
-            currentID = fetched.first?.id
+            guard !Task.isCancelled, gen == loadGeneration, selectedCategory == cat else { return }
+            let pool = Array(fetched.prefix(HomeFeedShuffler.maxItems))
+            guard !pool.isEmpty else {
+                if items.isEmpty {
+                    loading = false
+                    errorMessage = "暂无内容，请稍后重试"
+                } else {
+                    loading = false
+                    showToast("暂无新内容，已保留当前列表")
+                }
+                return
+            }
+            let state = cacheFile?.categories[cat.id]
+            let result = HomeFeedShuffler.order(
+                pool: pool,
+                shownIDs: Set(state?.shownIDs ?? []),
+                lastFirstID: state?.lastFirstID
+            )
+            applyOrder(result.order, cat: cat, pool: pool, shownIDs: result.shownIDs, lastFirstID: result.lastFirstID, preserveCurrentID: !forceNetworkRefresh)
+            loading = false
+            errorMessage = nil
         } catch is CancellationError {
             return
         } catch {
-            guard gen == loadGeneration else { return }
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            guard gen == loadGeneration, selectedCategory == cat else { return }
+            if items.isEmpty {
+                loading = false
+                errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            } else {
+                loading = false
+                showToast("网络不佳，已展示缓存内容")
+            }
         }
-        loading = false
+    }
+
+    private func applyOrder(
+        _ order: [HGDrama],
+        cat: HomeCategory,
+        pool: [HGDrama],
+        shownIDs: Set<String>,
+        lastFirstID: String?,
+        preserveCurrentID: Bool
+    ) {
+        loadedCategoryID = cat.id
+        let baseURL = APIClient.shared.baseURL
+        var file = cacheFile ?? HomeFeedCacheFile(
+            schemaVersion: HomeFeedCacheFile.currentSchemaVersion,
+            baseURL: baseURL.absoluteString,
+            userID: userID,
+            updatedAt: Date(),
+            categories: [:]
+        )
+        file.schemaVersion = HomeFeedCacheFile.currentSchemaVersion
+        file.baseURL = baseURL.absoluteString
+        file.userID = userID
+        file.updatedAt = Date()
+        file.categories[cat.id] = HomeFeedCategoryCache(
+            items: pool,
+            shownIDs: Array(shownIDs),
+            lastFirstID: lastFirstID,
+            updatedAt: Date()
+        )
+        cacheFile = file
+        persistCache()
+
+        let oldID = currentID
+        items = order
+        let newID: String?
+        if preserveCurrentID, let oldID, order.contains(where: { $0.id == oldID }) {
+            newID = oldID
+        } else {
+            newID = order.first?.id
+        }
+        currentID = newID
+        markShownIfNeeded(newID)
+    }
+
+    private func markShownIfNeeded(_ seriesID: String?) {
+        guard let seriesID, !seriesID.isEmpty else { return }
+        let catID = loadedCategoryID ?? selectedCategory.id
+        guard var file = cacheFile, var category = file.categories[catID] else { return }
+        if category.shownIDs.contains(seriesID) { return }
+        let poolIDs = Set(category.items.map(\.seriesID))
+        var shown = Set(category.shownIDs)
+        shown.insert(seriesID)
+        category.shownIDs = Array(shown.intersection(poolIDs))
+        category.updatedAt = Date()
+        file.categories[catID] = category
+        file.updatedAt = Date()
+        cacheFile = file
+        persistCache()
+    }
+
+    private func persistCache() {
+        guard let file = cacheFile else { return }
+        HomeFeedCache.shared.scheduleSave(file, baseURL: APIClient.shared.baseURL, userID: userID)
     }
 
     private func schedulePreviewForCurrent() {
@@ -579,7 +776,7 @@ struct HomeFeedView: View {
     }
 }
 
-// MARK: - 轻量骨架屏（切分类时占位）
+// MARK: - 轻量骨架屏（无缓存时切分类占位）
 
 private struct FeedSkeletonView: View {
     @State private var phase: CGFloat = -1.0
@@ -607,10 +804,6 @@ private struct FeedSkeletonView: View {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(Color.white.opacity(0.09))
                         .frame(width: 180, height: 11)
-                    Capsule()
-                        .fill(Color.white.opacity(0.12))
-                        .frame(width: 112, height: 44)
-                        .padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 .padding(.horizontal, 18)
@@ -630,28 +823,32 @@ private struct FeedSkeletonView: View {
     }
 }
 
-// MARK: - 封面（高斯模糊铺底 + 前景 aspectFit 不裁切文字）
+// MARK: - 首页卡片（视频预览全屏铺满，无静态海报/无红色 CTA）
 
-private struct FeedCoverImage: View {
-    let urlString: String?
-    let contentMode: ContentMode
+private struct FeedVideoPlaceholder: View {
+    let title: String
 
     var body: some View {
-        if let raw = urlString, !raw.isEmpty, let url = URL(string: raw) {
-            AsyncImage(url: url, transaction: Transaction(animation: .easeInOut(duration: 0.2))) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().aspectRatio(contentMode: contentMode)
-                case .failure:
-                    CoverPlaceholder()
-                case .empty:
-                    CoverPlaceholder()
-                @unknown default:
-                    CoverPlaceholder()
-                }
+        ZStack {
+            LinearGradient(
+                colors: [Color(hex: 0x241E1F), Color(hex: 0x151213), Color(hex: 0x0B0A0B)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            RadialGradient(
+                colors: [Color.white.opacity(0.06), .clear],
+                center: .center,
+                startRadius: 12,
+                endRadius: 260
+            )
+            VStack(spacing: 12) {
+                Text(String((title.isEmpty ? "果" : title).prefix(1)))
+                    .font(.system(size: 66, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.10))
+                Image(systemName: "play.rectangle")
+                    .font(.system(size: 24, weight: .light))
+                    .foregroundStyle(.white.opacity(0.16))
             }
-        } else {
-            CoverPlaceholder()
         }
     }
 }
@@ -675,55 +872,39 @@ private struct FeedCardView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                // 模糊暗化铺底，保证前景海报比例不被裁切
-                FeedCoverImage(urlString: bestCover, contentMode: .fill)
+                // 视频未就绪/失败时仅展示深色占位，不露出任何带字海报
+                FeedVideoPlaceholder(title: drama.title)
                     .frame(width: geo.size.width, height: geo.size.height)
-                    .scaleEffect(1.18)
-                    .blur(radius: 34, opaque: true)
-                    .overlay(Color.black.opacity(0.42))
-                    .clipped()
-
-                // 前景完整展示海报（含烫金标题），不裁切左右内容
-                FeedCoverImage(urlString: bestCover, contentMode: .fit)
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .allowsHitTesting(false)
 
                 if showVideo {
                     FeedVideoLayer(player: previewPlayer)
                         .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
                         .allowsHitTesting(false)
                         .transition(.opacity)
                 }
 
                 LinearGradient(
                     stops: [
-                        .init(color: .black.opacity(0.22), location: 0.0),
-                        .init(color: .clear, location: 0.16),
-                        .init(color: .clear, location: 0.42),
-                        .init(color: .black.opacity(0.38), location: 0.64),
-                        .init(color: .black.opacity(0.82), location: 0.86),
+                        .init(color: .black.opacity(0.26), location: 0.0),
+                        .init(color: .clear, location: 0.15),
+                        .init(color: .clear, location: 0.45),
+                        .init(color: .black.opacity(0.34), location: 0.66),
+                        .init(color: .black.opacity(0.80), location: 0.87),
                         .init(color: .black.opacity(0.96), location: 1.0)
                     ],
                     startPoint: .top, endPoint: .bottom
                 )
                 .allowsHitTesting(false)
 
+                // 点击画面/卡片主体进全屏播放；位于右侧按钮层之下，互不冲突
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { onPlay() }
+
                 VStack(spacing: 0) {
-                    // 唯一页码指示器 + 热播标识
                     HStack {
-                        HStack(spacing: 5) {
-                            Circle().fill(Color.white.opacity(0.9)).frame(width: 5, height: 5)
-                            Text("正在热播")
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.94))
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(height: 24)
-                        .background(Color.black.opacity(0.34), in: Capsule())
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.10), lineWidth: 0.5))
-
                         Spacer()
-
                         Text("\(index + 1) / \(total)")
                             .font(.system(size: 11, weight: .semibold).monospacedDigit())
                             .foregroundStyle(.white.opacity(0.92))
@@ -734,13 +915,14 @@ private struct FeedCardView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
+                    .allowsHitTesting(false)
 
                     Spacer(minLength: 8)
 
                     HStack(alignment: .bottom, spacing: 12) {
                         VStack(alignment: .leading, spacing: 7) {
                             Text(drama.title)
-                                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                                .font(.system(size: 17, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.white)
                                 .lineLimit(2)
                                 .shadow(color: .black.opacity(0.45), radius: 4, x: 0, y: 1)
@@ -760,21 +942,9 @@ private struct FeedCardView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                     .shadow(color: .black.opacity(0.35), radius: 3, x: 0, y: 1)
                             }
-
-                            Button(action: onPlay) {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "play.fill").font(.system(size: 12, weight: .bold))
-                                    Text("立即观看").font(.system(size: 14, weight: .bold))
-                                }
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 20)
-                                .frame(height: 44)
-                                .background(Color.hgBrand, in: Capsule())
-                                .shadow(color: .black.opacity(0.25), radius: 8, x: 0, y: 4)
-                            }
-                            .buttonStyle(PressableButtonStyle(scale: 0.95))
-                            .padding(.top, 4)
                         }
+                        .allowsHitTesting(false)
+
                         Spacer(minLength: 8)
 
                         VStack(spacing: 12) {
@@ -792,17 +962,10 @@ private struct FeedCardView: View {
                     .padding(.bottom, 14)
                 }
             }
-            .contentShape(Rectangle())
-            .onTapGesture { onPlay() }
             .animation(.easeInOut(duration: 0.25), value: showVideo)
             .clipped()
         }
         .clipped()
-    }
-
-    private var bestCover: String? {
-        if !drama.horizCover.isEmpty { return drama.horizCover }
-        return drama.cover.isEmpty ? nil : drama.cover
     }
 }
 

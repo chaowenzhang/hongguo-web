@@ -396,7 +396,7 @@ struct HGDeleteUserResponse: Decodable {
 
 // MARK: - Drama / Episode
 
-struct HGDrama: Decodable, Identifiable, Equatable {
+struct HGDrama: Codable, Identifiable, Equatable {
     let seriesID: String
     let title: String
     let episodeCount: Int
@@ -495,6 +495,31 @@ struct HGDrama: Decodable, Identifiable, Equatable {
         self.episodesPath = episodesPath
         self.status = status
         self.year = year
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(seriesID, forKey: .seriesID)
+        try c.encode(title, forKey: .title)
+        try c.encode(episodeCount, forKey: .episodeCount)
+        try c.encodeIfPresent(score, forKey: .score)
+        try c.encode(playCount, forKey: .playCount)
+        try c.encode(hot, forKey: .hot)
+        try c.encode(copyright, forKey: .copyright)
+        try c.encode(cover, forKey: .cover)
+        try c.encode(tags, forKey: .tags)
+        try c.encode(abstract, forKey: .abstract)
+        try c.encode(vid, forKey: .vid)
+        try c.encode(duration, forKey: .duration)
+        try c.encode(horizCover, forKey: .horizCover)
+        try c.encodeIfPresent(rank, forKey: .rank)
+        try c.encode(category, forKey: .category)
+        try c.encodeIfPresent(today, forKey: .today)
+        try c.encode(commentCount, forKey: .commentCount)
+        try c.encodeIfPresent(streamPath, forKey: .streamPath)
+        try c.encodeIfPresent(episodesPath, forKey: .episodesPath)
+        try c.encode(status, forKey: .status)
+        try c.encodeIfPresent(year, forKey: .year)
     }
 
     var id: String { seriesID }

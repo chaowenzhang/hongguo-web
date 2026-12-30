@@ -32,7 +32,7 @@ struct MainTabView: View {
         if #available(iOS 18.0, *) {
             TabView(selection: $selection) {
                 Tab("首页", systemImage: "house", value: MainTab.home) {
-                    HomeFeedView(isActive: selection == .home)
+                    HomeFeedView(isActive: selection == .home, userID: user.id)
                 }
                 Tab("剧场", systemImage: "square.grid.2x2", value: MainTab.theater) {
                     TheaterView()
@@ -43,7 +43,7 @@ struct MainTabView: View {
             }
         } else {
             TabView(selection: $selection) {
-                HomeFeedView(isActive: selection == .home)
+                HomeFeedView(isActive: selection == .home, userID: user.id)
                     .tabItem { Label("首页", systemImage: "house") }
                     .tag(MainTab.home)
                 TheaterView()

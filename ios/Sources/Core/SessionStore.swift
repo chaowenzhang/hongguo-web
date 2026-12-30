@@ -137,6 +137,7 @@ final class SessionStore {
     }
 
     private func markLoggedOut() {
+        HomeFeedCache.shared.clearAll()
         user = nil
         needsCredentialSetup = false
         state = .loggedOut
