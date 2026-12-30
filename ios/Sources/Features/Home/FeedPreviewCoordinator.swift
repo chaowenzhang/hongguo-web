@@ -368,7 +368,7 @@ final class FeedPreviewCoordinator: ObservableObject {
             slot.player.replaceCurrentItem(with: item)
             if !isActive {
                 // 预热：开始缓冲首段但不播放（pending 槽位静音、不绑定 layer）
-                slot.player.prerollAtRate(1.0, completionHandler: nil)
+                slot.player.preroll(atRate: 1.0, completionHandler: nil)
             }
             slot.prepareTask = nil
             log("preload item attached series=\(seriesID) ep=\(episode.index) vid=\(episode.vid) active=\(isActive) elapsed=\(String(format: "%.2f", Date().timeIntervalSince(startedAt)))s")
@@ -659,7 +659,7 @@ final class FeedPreviewCoordinator: ObservableObject {
         if let event = item.errorLog()?.events.last {
             parts.append("httpStatus=\(event.errorStatusCode)")
             parts.append("errDomain=\(event.errorDomain ?? "-")")
-            parts.append("comment=\(event.errorComment ?? "-")")
+            parts.append("comment=\(event.errorComment)")
             parts.append("uri=\(event.uri ?? "-")")
         }
         return parts.joined(separator: " ")
