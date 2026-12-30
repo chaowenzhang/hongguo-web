@@ -311,6 +311,7 @@ struct HomeFeedView: View {
         _currentID = State(initialValue: initialID)
         _loading = State(initialValue: initialLoading)
         _loadedCategoryID = State(initialValue: initialLoadedCat)
+        homeFeedLog.info("init items=\(initialItems.count) loading=\(initialLoading) current=\(initialID ?? "nil")")
     }
 
     var body: some View {
@@ -363,15 +364,8 @@ struct HomeFeedView: View {
                 schedulePreloadSoon()
             }
         }
-        .onChange(of: loading) { _, isLoading in
-            if !isLoading {
-                scrollAnchorToken += 1
-                schedulePreviewForCurrent()
-                schedulePreloadSoon()
-            }
-        }
         .onAppear {
-            scrollAnchorToken += 1
+            homeFeedLog.info("onAppear active=\(isActive) loading=\(loading) current=\(currentID ?? "nil")")
             if isActive, playerRequest == nil {
                 schedulePreviewForCurrent()
                 schedulePreloadSoon()
@@ -528,7 +522,7 @@ struct HomeFeedView: View {
                                         seenEpisode: library.lastEpisode(for: drama.seriesID),
                                         isAdmin: session.isAdmin,
                                         embyBusy: embyBusyID == drama.seriesID,
-                                        previewPlayer: preview.currentPlayer,
+                                        previewPlayer: preview.player,
                                         isCurrent: isCurrent,
                                         showVideo: showVideo,
                                         failureText: failure,
@@ -553,20 +547,12 @@ struct HomeFeedView: View {
                         .scrollTargetBehavior(.paging)
                         .scrollPosition(id: $currentID, anchor: .top)
                         .clipped()
-                        .onChange(of: scrollAnchorToken) { _, _ in
+                        .task(id: scrollAnchorToken) {
                             guard let target = currentID else { return }
-                            DispatchQueue.main.async {
-                                withTransaction(Transaction(animation: nil)) {
-                                    proxy.scrollTo(target, anchor: .top)
-                                }
-                                // Tab 切回 / 安全区变化后延迟再锚定一次，确保整页对齐页顶
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                                    if currentID == target {
-                                        withTransaction(Transaction(animation: nil)) {
-                                            proxy.scrollTo(target, anchor: .top)
-                                        }
-                                    }
-                                }
+                            try? await Task.sleep(nanoseconds: 60_000_000)
+                            guard !Task.isCancelled, currentID == target else { return }
+                            withTransaction(Transaction(animation: nil)) {
+                                proxy.scrollTo(target, anchor: .top)
                             }
                         }
                     }
@@ -577,9 +563,6 @@ struct HomeFeedView: View {
             .frame(width: geo.size.width, height: geo.size.height)
             .clipped()
             .animation(.easeInOut(duration: 0.22), value: loading)
-            .onChange(of: geo.size.height) { _, _ in
-                scrollAnchorToken += 1
-            }
         }
     }
 
