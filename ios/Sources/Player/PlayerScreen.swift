@@ -242,8 +242,9 @@ public struct PlayerScreen: View {
             }
             .accessibilityLabel(verticalSizeClass == .compact ? "竖屏播放" : "横屏播放")
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 6)
+        .frame(minHeight: 44)
+        .padding(.horizontal, verticalSizeClass == .compact ? 20 : 14)
+        .padding(.top, verticalSizeClass == .compact ? 10 : 6)
     }
 
     private var bottomBar: some View {

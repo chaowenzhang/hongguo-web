@@ -37,7 +37,7 @@ struct MainTabView: View {
 
     var body: some View {
         TabView(selection: $selection) {
-            HomeFeedView()
+            HomeFeedView(isActive: selection == .home)
                 .tabItem { Label("首页", systemImage: "house.fill") }
                 .tag(MainTab.home)
 

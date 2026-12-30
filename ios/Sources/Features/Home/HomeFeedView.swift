@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -223,9 +224,37 @@ struct DramaDetailSheet: View {
     }
 }
 
+enum HomeCategory: Identifiable, Equatable {
+    case recommend
+    case genre(HGGenre)
+
+    static let all: [HomeCategory] = [.recommend] + HGGenre.allCases.map { .genre($0) }
+
+    var id: String {
+        switch self {
+        case .recommend: return "recommend"
+        case .genre(let g): return "genre-\(g.rawValue)"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .recommend: return "推荐"
+        case .genre(let g): return g.displayName
+        }
+    }
+}
+
 struct HomeFeedView: View {
+    let isActive: Bool
     @Environment(SessionStore.self) private var session
     @Environment(UserLibraryStore.self) private var library
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var preview = FeedPreviewCoordinator.shared
+    @Namespace private var categoryNS
+
+    @State private var selectedCategory: HomeCategory = .recommend
+    @State private var refreshToken = 0
     @State private var items: [HGDrama] = []
     @State private var loading = true
     @State private var errorMessage: String?
@@ -236,10 +265,11 @@ struct HomeFeedView: View {
     @State private var showSearch = false
     @State private var toastText: String?
     @State private var embyBusyID: String?
+    @State private var loadGeneration = 0
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            categoryBar
             GeometryReader { geo in
                 ZStack {
                     Color.hgPlayerBg
@@ -248,7 +278,7 @@ struct HomeFeedView: View {
                     } else if let errorMessage {
                         VStack {
                             Spacer()
-                            HGErrorBanner(message: errorMessage, retry: { Task { await load(force: true) } })
+                            HGErrorBanner(message: errorMessage, retry: { Task { await loadCategory(selectedCategory) } })
                             Spacer()
                         }
                     } else if items.isEmpty {
@@ -262,6 +292,7 @@ struct HomeFeedView: View {
                             LazyVStack(spacing: 0) {
                                 ForEach(items) { drama in
                                     let idx = items.firstIndex(where: { $0.id == drama.id }) ?? 0
+                                    let showVideo = preview.activeSeriesID == drama.seriesID && preview.isReady
                                     FeedCardView(
                                         drama: drama,
                                         index: idx,
@@ -270,6 +301,8 @@ struct HomeFeedView: View {
                                         seenEpisode: library.lastEpisode(for: drama.seriesID),
                                         isAdmin: session.isAdmin,
                                         embyBusy: embyBusyID == drama.seriesID,
+                                        previewPlayer: preview.player,
+                                        showVideo: showVideo,
                                         onPlay: { openPlayer(drama, startEpisode: nil) },
                                         onDetail: { detailDrama = drama },
                                         onFavorite: { toggleFavorite(drama) },
@@ -287,10 +320,47 @@ struct HomeFeedView: View {
                     }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 0))
         }
         .background(Color.hgBg.ignoresSafeArea())
-        .task { if items.isEmpty { await load(force: false) } }
+        .task(id: "\(selectedCategory.id)-\(refreshToken)") {
+            await loadCategory(selectedCategory)
+        }
+        .onChange(of: currentID) { _, _ in
+            schedulePreviewForCurrent()
+        }
+        .onChange(of: isActive) { _, active in
+            if active {
+                schedulePreviewForCurrent()
+            } else {
+                preview.stop(clearHistory: true)
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                if isActive, playerRequest == nil { resumePreview() }
+            } else {
+                preview.pause()
+            }
+        }
+        .onChange(of: playerRequest) { _, req in
+            if req != nil {
+                preview.pause()
+            } else {
+                resumePreview()
+            }
+        }
+        .onAppear {
+            if isActive, playerRequest == nil { schedulePreviewForCurrent() }
+        }
+        .onDisappear {
+            if playerRequest == nil { preview.stop(clearHistory: true) }
+        }
+        .onChange(of: showSearch) { _, open in
+            handleOverlayChange(open)
+        }
+        .onChange(of: detailDrama) { _, item in
+            handleOverlayChange(item != nil)
+        }
         .sheet(isPresented: $showSearch) {
             SearchSheetView()
         }
@@ -311,52 +381,148 @@ struct HomeFeedView: View {
         .animation(.easeInOut(duration: 0.2), value: toastText)
     }
 
-    private var header: some View {
-        HStack(spacing: 10) {
-            BrandMark(size: 28)
-            BrandTitle(size: 19)
-            Spacer()
+    // MARK: - 顶部分类栏（实际服务端 genres：推荐 / 短剧 / 漫剧 / AI短剧）
+
+    private var categoryBar: some View {
+        HStack(spacing: 6) {
+            Menu {
+                Button {
+                    Haptics.selection()
+                    refreshToken += 1
+                } label: { Label("刷新当前分类", systemImage: "arrow.clockwise") }
+                Button {
+                    showSearch = true
+                } label: { Label("搜索短剧", systemImage: "magnifyingglass") }
+            } label: {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .frame(width: 34, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("更多")
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 22) {
+                    ForEach(HomeCategory.all) { cat in
+                        let selected = cat == selectedCategory
+                        Button {
+                            selectCategory(cat)
+                        } label: {
+                            VStack(spacing: 5) {
+                                Text(cat.title)
+                                    .font(.system(size: 16, weight: selected ? .heavy : .semibold))
+                                    .foregroundStyle(selected ? Color.white : Color.white.opacity(0.52))
+                                ZStack {
+                                    Color.clear.frame(width: 18, height: 3)
+                                    if selected {
+                                        Capsule()
+                                            .fill(Color.white)
+                                            .frame(width: 18, height: 3)
+                                            .matchedGeometryEffect(id: "homeCategoryIndicator", in: categoryNS)
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(cat.title)
+                        .accessibilityAddTraits(selected ? [.isSelected] : [])
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+
             Button {
                 Haptics.impact(.light, intensity: 0.4)
                 showSearch = true
             } label: {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color.hgText)
-                    .frame(width: 38, height: 38)
-                    .background(Color.hgSurfaceSoft, in: Circle())
+                    .foregroundStyle(.white.opacity(0.92))
+                    .frame(width: 34, height: 38)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(PressableButtonStyle(scale: 0.92))
             .accessibilityLabel("搜索")
         }
-        .padding(.horizontal, 16)
+        .frame(height: 48)
+        .padding(.horizontal, 8)
+        .background(Color(hex: 0x181415), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, 12)
         .padding(.top, 6)
-        .padding(.bottom, 10)
+        .padding(.bottom, 8)
     }
 
     private var feedLoading: some View {
         VStack(spacing: 12) {
             ProgressView().tint(Color.hgBrand)
-            Text("正在加载推荐…")
+            Text("正在加载\(selectedCategory.title)…")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.white.opacity(0.7))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func load(force: Bool) async {
+    private func selectCategory(_ cat: HomeCategory) {
+        guard cat != selectedCategory else { return }
+        Haptics.selection()
+        preview.stop(clearHistory: true)
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+            selectedCategory = cat
+        }
+    }
+
+    private func loadCategory(_ cat: HomeCategory) async {
+        loadGeneration += 1
+        let gen = loadGeneration
+        preview.stop(clearHistory: true)
         loading = true
         errorMessage = nil
+        items = []
+        currentID = nil
         do {
-            let page = try await APIClient.shared.fetchRank(board: .recommend, limit: 30)
-            items = page.items
-            if currentID == nil { currentID = items.first?.id }
+            let fetched: [HGDrama]
+            switch cat {
+            case .recommend:
+                fetched = try await APIClient.shared.fetchRank(board: .recommend, limit: 30).items
+            case .genre(let genre):
+                fetched = try await APIClient.shared.fetchLatest(genre: genre, onlyToday: false, limit: 30).items
+            }
+            guard !Task.isCancelled, gen == loadGeneration else { return }
+            items = fetched
+            currentID = fetched.first?.id
         } catch is CancellationError {
             return
         } catch {
+            guard gen == loadGeneration else { return }
             errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
         loading = false
+    }
+
+    private func schedulePreviewForCurrent() {
+        guard isActive, scenePhase == .active, playerRequest == nil, !showSearch,
+              !loading, let id = currentID, let drama = items.first(where: { $0.id == id }) else {
+            return
+        }
+        preview.focus(seriesID: drama.seriesID, delay: 0.35)
+    }
+
+    private func handleOverlayChange(_ open: Bool) {
+        if open {
+            preview.pause()
+        } else {
+            resumePreview()
+        }
+    }
+
+    private func resumePreview() {
+        guard isActive, scenePhase == .active, playerRequest == nil, !showSearch,
+              !loading, let id = currentID, let drama = items.first(where: { $0.id == id }) else {
+            return
+        }
+        preview.resumeCurrent(seriesID: drama.seriesID)
     }
 
     private func shareText(for drama: HGDrama) -> String {
@@ -365,6 +531,7 @@ struct HomeFeedView: View {
 
     private func openPlayer(_ drama: HGDrama, startEpisode: Int?) {
         Haptics.impact(.light, intensity: 0.5)
+        preview.pause()
         playerRequest = PlayerRequest(seriesID: drama.seriesID, title: drama.title, cover: drama.cover, copyright: drama.copyright, startEpisode: startEpisode)
     }
 
@@ -405,6 +572,8 @@ private struct FeedCardView: View {
     let seenEpisode: Int?
     let isAdmin: Bool
     let embyBusy: Bool
+    let previewPlayer: AVPlayer
+    let showVideo: Bool
     let onPlay: () -> Void
     let onDetail: () -> Void
     let onFavorite: () -> Void
@@ -418,13 +587,21 @@ private struct FeedCardView: View {
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
 
+                if showVideo {
+                    FeedVideoLayer(player: previewPlayer)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+
                 LinearGradient(
                     stops: [
-                        .init(color: .black.opacity(0.28), location: 0.0),
-                        .init(color: .clear, location: 0.22),
-                        .init(color: .clear, location: 0.48),
-                        .init(color: .black.opacity(0.55), location: 0.72),
-                        .init(color: .black.opacity(0.92), location: 1.0)
+                        .init(color: .black.opacity(0.34), location: 0.0),
+                        .init(color: .clear, location: 0.20),
+                        .init(color: .clear, location: 0.44),
+                        .init(color: .black.opacity(0.62), location: 0.72),
+                        .init(color: .black.opacity(0.94), location: 1.0)
                     ],
                     startPoint: .top, endPoint: .bottom
                 )
@@ -446,7 +623,7 @@ private struct FeedCardView: View {
                             .background(Color.black.opacity(0.34), in: Capsule())
                     }
                     .padding(.horizontal, 14)
-                    .padding(.top, 12)
+                    .padding(.top, 14)
 
                     Spacer(minLength: 12)
 
@@ -504,6 +681,7 @@ private struct FeedCardView: View {
             }
             .contentShape(Rectangle())
             .onTapGesture { onPlay() }
+            .animation(.easeInOut(duration: 0.25), value: showVideo)
         }
     }
 
