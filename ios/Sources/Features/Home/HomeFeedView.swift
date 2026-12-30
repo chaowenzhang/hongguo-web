@@ -1,6 +1,9 @@
 import AVFoundation
+import OSLog
 import SwiftUI
 import UIKit
+
+private let homeFeedLog = Logger(subsystem: "com.chaowenzhang.hongguo", category: "FeedPreview")
 
 struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
@@ -490,7 +493,9 @@ struct HomeFeedView: View {
                             LazyVStack(spacing: 0) {
                                 ForEach(items) { drama in
                                     let idx = items.firstIndex(where: { $0.id == drama.id }) ?? 0
-                                    let showVideo = preview.activeSeriesID == drama.seriesID && preview.isReady
+                                    let isCurrent = preview.activeSeriesID == drama.seriesID
+                                    let showVideo = isCurrent && preview.isReady
+                                    let failure = preview.failedSeriesID == drama.seriesID ? preview.failureText : nil
                                     FeedCardView(
                                         drama: drama,
                                         index: idx,
@@ -500,7 +505,13 @@ struct HomeFeedView: View {
                                         isAdmin: session.isAdmin,
                                         embyBusy: embyBusyID == drama.seriesID,
                                         previewPlayer: preview.player,
+                                        isCurrent: isCurrent,
                                         showVideo: showVideo,
+                                        failureText: failure,
+                                        onRetry: {
+                                            Haptics.impact(.light, intensity: 0.5)
+                                            preview.retry(seriesID: drama.seriesID)
+                                        },
                                         onPlay: { openPlayer(drama, startEpisode: nil) },
                                         onDetail: { detailDrama = drama },
                                         onFavorite: { toggleFavorite(drama) },
@@ -751,11 +762,16 @@ struct HomeFeedView: View {
     }
 
     private func schedulePreviewForCurrent() {
-        guard isActive, scenePhase == .active, playerRequest == nil, !showSearch,
-              !loading, let id = currentID, let drama = items.first(where: { $0.id == id }) else {
+        guard isActive else { homeFeedLog.info("schedule skip: not active"); return }
+        guard scenePhase == .active else { homeFeedLog.info("schedule skip: scenePhase=\(String(describing: scenePhase))"); return }
+        guard playerRequest == nil, !showSearch else { homeFeedLog.info("schedule skip: overlay/player open"); return }
+        guard !loading else { homeFeedLog.info("schedule skip: loading"); return }
+        guard let id = currentID, let drama = items.first(where: { $0.id == id }) else {
+            homeFeedLog.info("schedule skip: no current item id=\(currentID ?? "nil") items=\(items.count)")
             return
         }
         if preview.activeSeriesID == drama.seriesID { return }
+        homeFeedLog.info("schedule focus series=\(drama.seriesID) title=\(drama.title, privacy: .public)")
         preview.focus(seriesID: drama.seriesID, delay: 0.35)
     }
 
@@ -876,6 +892,39 @@ private struct FeedVideoPlaceholder: View {
     }
 }
 
+// MARK: - 播放失败兜底（仅失败时展示：高斯模糊 + 暗化封面，不显示清晰带字海报）
+
+private struct FeedBlurredCoverFallback: View {
+    let urlString: String?
+
+    var body: some View {
+        GeometryReader { geo in
+            if let raw = urlString, !raw.isEmpty, let url = URL(string: raw) {
+                AsyncImage(url: url, transaction: Transaction(animation: .easeInOut(duration: 0.2))) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .scaleEffect(1.22)
+                            .blur(radius: 38, opaque: true)
+                            .overlay(Color.black.opacity(0.62))
+                    case .failure, .empty:
+                        Color.hgPlayerBg
+                    @unknown default:
+                        Color.hgPlayerBg
+                    }
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipped()
+            } else {
+                Color.hgPlayerBg
+            }
+        }
+        .clipped()
+    }
+}
+
 private struct FeedCardView: View {
     let drama: HGDrama
     let index: Int
@@ -885,26 +934,42 @@ private struct FeedCardView: View {
     let isAdmin: Bool
     let embyBusy: Bool
     let previewPlayer: AVPlayer
+    let isCurrent: Bool
     let showVideo: Bool
+    let failureText: String?
+    let onRetry: () -> Void
     let onPlay: () -> Void
     let onDetail: () -> Void
     let onFavorite: () -> Void
     let onShare: () -> Void
     let onEmby: () -> Void
 
+    private var bestCover: String? {
+        if !drama.horizCover.isEmpty { return drama.horizCover }
+        return drama.cover.isEmpty ? nil : drama.cover
+    }
+
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                // 视频未就绪/失败时仅展示深色占位，不露出任何带字海报
+                // 视频未就绪/失败时仅展示纯深色占位
                 FeedVideoPlaceholder()
                     .frame(width: geo.size.width, height: geo.size.height)
 
-                if showVideo {
+                // 仅当前卡片保留 AVPlayerLayer（未 ready 时透明），避免条件创建层错过首帧
+                if isCurrent {
+                    if failureText != nil {
+                        FeedBlurredCoverFallback(urlString: bestCover)
+                            .frame(width: geo.size.width, height: geo.size.height)
+                            .clipped()
+                            .transition(.opacity)
+                    }
                     FeedVideoLayer(player: previewPlayer)
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
                         .allowsHitTesting(false)
-                        .transition(.opacity)
+                        .opacity(showVideo ? 1 : 0)
+                        .animation(.easeInOut(duration: 0.25), value: showVideo)
                 }
 
                 LinearGradient(
@@ -926,8 +991,26 @@ private struct FeedCardView: View {
                     .onTapGesture { onPlay() }
 
                 VStack(spacing: 0) {
-                    HStack {
-                        Spacer()
+                    HStack(spacing: 8) {
+                        if let failureText {
+                            Button(action: onRetry) {
+                                HStack(spacing: 4) {
+                                    Text(failureText)
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .lineLimit(1)
+                                    Image(systemName: "arrow.clockwise")
+                                        .font(.system(size: 10, weight: .semibold))
+                                }
+                                .foregroundStyle(.white.opacity(0.88))
+                                .padding(.horizontal, 9)
+                                .frame(height: 24)
+                                .background(Color.black.opacity(0.42), in: Capsule())
+                                .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("重试预览")
+                        }
+                        Spacer(minLength: 0)
                         Text("\(index + 1) / \(total)")
                             .font(.system(size: 11, weight: .semibold).monospacedDigit())
                             .foregroundStyle(.white.opacity(0.92))
@@ -935,10 +1018,10 @@ private struct FeedCardView: View {
                             .frame(height: 24)
                             .background(Color.black.opacity(0.34), in: Capsule())
                             .overlay(Capsule().strokeBorder(.white.opacity(0.10), lineWidth: 0.5))
+                            .allowsHitTesting(false)
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
-                    .allowsHitTesting(false)
 
                     Spacer(minLength: 8)
 
